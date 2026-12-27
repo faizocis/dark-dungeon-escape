@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Dark Dungeon Escape — Medieval Co-op</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <div id="appRoot" class="app">
+    <header class="title-bar">
+      <h1><span>DARK DUNGEON</span> ESCAPE</h1>
+      <p class="subtitle">MEDIEVAL CO-OP • SATU TUMBANG = KALAH BARENG • KABEL PUTUS = MELEDAK</p>
+    </header>
+
+    <!-- HUD Atas -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-card p1-card">
+        <div class="hud-row">
+          <span class="hud-label">P1 • LENTERA <span id="p1Tag" class="you-tag hidden">KAMU</span></span>
+          <span id="p1Hearts" class="hearts"></span>
+        </div>
+        <div class="mini-bar-wrap">
+          <div id="pulseBar" class="mini-bar pulse-bar"></div>
+        </div>
+        <small>STUN CAHAYA (0 DMG)</small>
+      </div>
+
+      <div class="hud-center">
+        <div id="stageText" class="stage-text">LANTAI 1-1</div>
+        <div class="mid-stats">
+          <span id="keyStatus" class="badge badge-locked">🔑 KUNCI</span>
+          <span id="timerText" class="badge">00:00</span>
+        </div>
+        <div class="tension-wrap">
+          <span>KABEL</span>
+          <div class="tension-track">
+            <div id="tensionBar" class="tension-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-card p2-card">
+        <div class="hud-row">
+          <span class="hud-label">P2 • PEDANG <span id="p2Tag" class="you-tag hidden">KAMU</span></span>
+          <span id="p2Hearts" class="hearts"></span>
+        </div>
+        <div class="mini-bar-wrap kill-wrap">
+          <div id="killText" class="kill-stat">MONSTER KALAH: 0</div>
+        </div>
+        <small>TEBASAN KESATRIA</small>
+      </div>
+    </div>
+
+    <!-- Peringatan portrait ringan untuk HP -->
+    <div id="rotateHint" class="rotate-hint hidden">
+      💡 Miringin HP ke mode <strong>Landscape</strong> biar arena makin lega!
+    </div>
+
+    <!-- Stage Utama (Canvas + Touch Overlay + Lobby/End Overlay) -->
+    <div id="stageShell" class="stage-shell">
+      <canvas id="gameCanvas" width="1200" height="720"></canvas>
+
+      <!-- Kontrol Sentuh Virtual (HP / Tablet) -->
+      <div id="touchLayer" class="touch-layer hidden" aria-hidden="true">
+        <!-- Sisi Kiri: Joystick Gerak -->
+        <div class="touch-left">
+          <div id="movePad" class="joy-pad">
+            <div id="moveKnob" class="joy-knob"></div>
+            <span id="moveLabel" class="joy-label">GERAK</span>
+          </div>
+          <button id="btnDualStun" class="touch-mini-btn stun-btn hidden" type="button">⚡</button>
+        </div>
+
+        <!-- Tengah Bawah: Khusus Mode Lokal HP -->
+        <div id="localTouchBar" class="local-touch-bar hidden">
+          <button id="btnSwitchRole" class="pill-btn" type="button">⇄ P1</button>
+          <button id="btnDualToggle" class="pill-btn" type="button">1 STICK</button>
+        </div>
+
+        <!-- Sisi Kanan: Aim Stick & Tombol Aksi -->
+        <div class="touch-right">
+          <div id="aimPad" class="joy-pad joy-pad-aim">
+            <div id="aimKnob" class="joy-knob joy-knob-aim"></div>
+            <span id="aimLabel" class="joy-label">ARAH</span>
+          </div>
+
+          <div class="action-stack">
+            <button id="btnActSecondary" class="touch-btn act-secondary hidden" type="button">
+              <span id="actSecondaryLabel">⚔ TEBAS</span>
+            </button>
+            <button id="btnActPrimary" class="touch-btn act-primary" type="button">
+              <span id="actPrimaryCd" class="cd-overlay"></span>
+              <span id="actPrimaryLabel">⚡ STUN</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Overlay Lobby -->
+      <div id="lobbyOverlay" class="overlay">
+        <div class="panel">
+          <h2>GERBANG DUNGEON</h2>
+
+          <div class="lobby-grid">
+            <div class="mode-box">
+              <h3>MAIN LOKAL</h3>
+              <p>Tes solo atau berdua di satu layar laptop / HP.</p>
+              <ul class="key-list">
+                <li><strong>P1 (Lentera):</strong> WASD + Mouse + Spasi (Stun)</li>
+                <li><strong>P2 (Pedang):</strong> Panah + Enter / Shift (Tebas)</li>
+                <li><strong>Di HP:</strong> Joystick virtual otomatis nyala!</li>
+              </ul>
+              <button id="btnLocal" class="btn btn-gold">MASUK DUNGEON</button>
+            </div>
+
+            <div class="mode-box">
+              <h3>ONLINE CO-OP (PEERJS)</h3>
+              <p>Mabar HP ↔ HP atau Laptop ↔ HP pakai kode room.</p>
+              <button id="btnCreate" class="btn btn-cyan">BUAT ROOM (JADI P1)</button>
+
+              <div class="divider">atau gabung kawan</div>
+
+              <div class="join-row">
+                <input id="roomInput" type="text" placeholder="DUNG-XXXX" maxlength="12" autocomplete="off" />
+                <button id="btnJoin" class="btn btn-maroon">GABUNG</button>
+              </div>
+              <div id="lobbyStatus" class="status-msg"></div>
+            </div>
+          </div>
+
+          <div id="waitBox" class="wait-box hidden">
+            <p>Kirim kode ini ke teman lu (P2):</p>
+            <div class="code-row">
+              <strong id="roomCodeText">DUNG-0000</strong>
+              <button id="btnCopy" class="btn btn-small btn-gold">SALIN</button>
+            </div>
+            <p class="waiting-hint">Menunggu ksatria P2 tersambung...</p>
+            <button id="btnCancelWait" class="btn btn-ghost btn-small">BATAL</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Overlay Game Over / Victory -->
+      <div id="endOverlay" class="overlay hidden">
+        <div class="panel end-panel">
+          <h2 id="endTitle">GUGUR</h2>
+          <p id="endReason" class="end-reason">Kabel sihir terputus!</p>
+          <div id="endStats" class="end-stats"></div>
+          <div class="end-actions">
+            <button id="btnRestart" class="btn btn-gold">ULANGI</button>
+            <button id="btnBackLobby" class="btn btn-ghost">KE GERBANG</button>
+          </div>
+          <p id="waitHostMsg" class="status-msg hidden"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer Bar -->
+    <div id="footerBar" class="footer-bar hidden">
+      <div id="controlsHint" class="controls-hint"></div>
+      <div class="footer-btns">
+        <button id="btnPadToggle" class="btn btn-small btn-ghost" type="button">🎮 PAD</button>
+        <button id="btnFullscreen" class="btn btn-small btn-ghost" type="button">⛶ PENUH</button>
+        <button id="btnMute" class="btn btn-small btn-ghost" type="button">🔊 SFX</button>
+        <button id="btnLeave" class="btn btn-small btn-ghost" type="button">LOBBY</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
