@@ -14,7 +14,7 @@
   <div id="appRoot" class="app">
     <header class="title-bar">
       <h1><span>DARK DUNGEON</span> ESCAPE</h1>
-      <p class="subtitle">MEDIEVAL CO-OP • SATU TUMBANG = KALAH BARENG • KABEL PUTUS = MELEDAK</p>
+      <p class="subtitle">MEDIEVAL CO-OP • P1 PEMANDU CAHAYA • P2 PENEBAS • 4 DUNGEON + 1 BOSS</p>
     </header>
 
     <!-- HUD Atas -->
@@ -52,22 +52,21 @@
         <div class="mini-bar-wrap kill-wrap">
           <div id="killText" class="kill-stat">MONSTER KALAH: 0</div>
         </div>
-        <small>TEBASAN KESATRIA</small>
+        <small>CRIT x2 SAAT STUN</small>
       </div>
     </div>
 
-    <!-- Peringatan portrait ringan untuk HP -->
+    <!-- Hint landscape HP -->
     <div id="rotateHint" class="rotate-hint hidden">
-      💡 Miringin HP ke mode <strong>Landscape</strong> biar arena makin lega!
+      💡 Miringin HP ke mode <strong>Landscape</strong> biar arena &amp; senter makin lega!
     </div>
 
-    <!-- Stage Utama (Canvas + Touch Overlay + Lobby/End Overlay) -->
+    <!-- Area Utama -->
     <div id="stageShell" class="stage-shell">
       <canvas id="gameCanvas" width="1200" height="720"></canvas>
 
       <!-- Kontrol Sentuh Virtual (HP / Tablet) -->
       <div id="touchLayer" class="touch-layer hidden" aria-hidden="true">
-        <!-- Sisi Kiri: Joystick Gerak -->
         <div class="touch-left">
           <div id="movePad" class="joy-pad">
             <div id="moveKnob" class="joy-knob"></div>
@@ -76,13 +75,11 @@
           <button id="btnDualStun" class="touch-mini-btn stun-btn hidden" type="button">⚡</button>
         </div>
 
-        <!-- Tengah Bawah: Khusus Mode Lokal HP -->
         <div id="localTouchBar" class="local-touch-bar hidden">
           <button id="btnSwitchRole" class="pill-btn" type="button">⇄ P1</button>
           <button id="btnDualToggle" class="pill-btn" type="button">1 STICK</button>
         </div>
 
-        <!-- Sisi Kanan: Aim Stick & Tombol Aksi -->
         <div class="touch-right">
           <div id="aimPad" class="joy-pad joy-pad-aim">
             <div id="aimKnob" class="joy-knob joy-knob-aim"></div>
@@ -109,18 +106,18 @@
           <div class="lobby-grid">
             <div class="mode-box">
               <h3>MAIN LOKAL</h3>
-              <p>Tes solo atau berdua di satu layar laptop / HP.</p>
+              <p>Tes solo / mabar 1 layar laptop atau HP. Peta selalu acak tiap main!</p>
               <ul class="key-list">
                 <li><strong>P1 (Lentera):</strong> WASD + Mouse + Spasi (Stun)</li>
                 <li><strong>P2 (Pedang):</strong> Panah + Enter / Shift (Tebas)</li>
-                <li><strong>Di HP:</strong> Joystick virtual otomatis nyala!</li>
+                <li><strong>Tes Gelap P2:</strong> Klik tombol <strong>👁 P1/P2</strong> di bawah</li>
               </ul>
               <button id="btnLocal" class="btn btn-gold">MASUK DUNGEON</button>
             </div>
 
             <div class="mode-box">
               <h3>ONLINE CO-OP (PEERJS)</h3>
-              <p>Mabar HP ↔ HP atau Laptop ↔ HP pakai kode room.</p>
+              <p>P1 layar terang &amp; nuntun jalan. P2 gelap total, cuma liat sorot lentera P1!</p>
               <button id="btnCreate" class="btn btn-cyan">BUAT ROOM (JADI P1)</button>
 
               <div class="divider">atau gabung kawan</div>
@@ -134,7 +131,7 @@
           </div>
 
           <div id="waitBox" class="wait-box hidden">
-            <p>Kirim kode ini ke teman lu (P2):</p>
+            <p>Kirim kode ini ke kawan lu (P2):</p>
             <div class="code-row">
               <strong id="roomCodeText">DUNG-0000</strong>
               <button id="btnCopy" class="btn btn-small btn-gold">SALIN</button>
@@ -152,7 +149,7 @@
           <p id="endReason" class="end-reason">Kabel sihir terputus!</p>
           <div id="endStats" class="end-stats"></div>
           <div class="end-actions">
-            <button id="btnRestart" class="btn btn-gold">ULANGI</button>
+            <button id="btnRestart" class="btn btn-gold">ULANGI (PETA BARU)</button>
             <button id="btnBackLobby" class="btn btn-ghost">KE GERBANG</button>
           </div>
           <p id="waitHostMsg" class="status-msg hidden"></p>
@@ -164,6 +161,7 @@
     <div id="footerBar" class="footer-bar hidden">
       <div id="controlsHint" class="controls-hint"></div>
       <div class="footer-btns">
+        <button id="btnViewToggle" class="btn btn-small btn-ghost hidden" type="button">👁 P1</button>
         <button id="btnPadToggle" class="btn btn-small btn-ghost" type="button">🎮 PAD</button>
         <button id="btnFullscreen" class="btn btn-small btn-ghost" type="button">⛶ PENUH</button>
         <button id="btnMute" class="btn btn-small btn-ghost" type="button">🔊 SFX</button>
