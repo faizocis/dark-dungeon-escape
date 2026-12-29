@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Dark Dungeon Escape — Medieval Co-op</title>
+  <title>Dark Dungeon Escape - Medieval Co-op</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&display=swap" rel="stylesheet" />
@@ -14,7 +14,7 @@
   <div id="appRoot" class="app">
     <header class="title-bar">
       <h1><span>DARK DUNGEON</span> ESCAPE</h1>
-      <p class="subtitle">MEDIEVAL CO-OP • P1 PEMANDU CAHAYA • P2 PENEBAS • 4 DUNGEON + 1 BOSS</p>
+      <p class="subtitle">MEDIEVAL CO-OP • MAP LUAS • PETI POTION +30% • 4 DUNGEON + 1 BOSS</p>
     </header>
 
     <!-- HUD Atas -->
@@ -22,18 +22,25 @@
       <div class="hud-card p1-card">
         <div class="hud-row">
           <span class="hud-label">P1 • LENTERA <span id="p1Tag" class="you-tag hidden">KAMU</span></span>
-          <span id="p1Hearts" class="hearts"></span>
+          <span id="p1HpText" class="hp-percent">100%</span>
         </div>
-        <div class="mini-bar-wrap">
+        <div id="p1HpWrap" class="hp-bar-wrap" role="progressbar" aria-label="HP P1" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <div id="p1HpBar" class="hp-bar-fill p1-hp-fill" style="width: 100%;"></div>
+        </div>
+        <div class="mini-bar-wrap" aria-label="Cooldown Stun P1">
           <div id="pulseBar" class="mini-bar pulse-bar"></div>
         </div>
-        <small>STUN CAHAYA (0 DMG)</small>
+        <div class="card-foot">
+          <small>STUN DEKAT (0 DMG)</small>
+          <span id="p1PotionText" class="potion-pill">🧪 0</span>
+        </div>
       </div>
 
       <div class="hud-center">
         <div id="stageText" class="stage-text">LANTAI 1-1</div>
         <div class="mid-stats">
           <span id="keyStatus" class="badge badge-locked">🔑 KUNCI</span>
+          <span id="chestStatus" class="badge">📦 PETI 0/0</span>
           <span id="timerText" class="badge">00:00</span>
         </div>
         <div class="tension-wrap">
@@ -47,12 +54,18 @@
       <div class="hud-card p2-card">
         <div class="hud-row">
           <span class="hud-label">P2 • PEDANG <span id="p2Tag" class="you-tag hidden">KAMU</span></span>
-          <span id="p2Hearts" class="hearts"></span>
+          <span id="p2HpText" class="hp-percent">100%</span>
+        </div>
+        <div id="p2HpWrap" class="hp-bar-wrap" role="progressbar" aria-label="HP P2" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <div id="p2HpBar" class="hp-bar-fill p2-hp-fill" style="width: 100%;"></div>
         </div>
         <div class="mini-bar-wrap kill-wrap">
           <div id="killText" class="kill-stat">MONSTER KALAH: 0</div>
         </div>
-        <small>CRIT x2 SAAT STUN</small>
+        <div class="card-foot">
+          <small>CRIT x2 SAAT STUN</small>
+          <span id="p2PotionText" class="potion-pill">🧪 0</span>
+        </div>
       </div>
     </div>
 
@@ -61,9 +74,9 @@
       💡 Miringin HP ke mode <strong>Landscape</strong> biar arena &amp; senter makin lega!
     </div>
 
-    <!-- Area Utama -->
+    <!-- Area Utama: Canvas bertindak sebagai viewport untuk map dungeon luas -->
     <div id="stageShell" class="stage-shell">
-      <canvas id="gameCanvas" width="1200" height="720"></canvas>
+      <canvas id="gameCanvas" width="1280" height="720"></canvas>
 
       <!-- Kontrol Sentuh Virtual (HP / Tablet) -->
       <div id="touchLayer" class="touch-layer hidden" aria-hidden="true">
@@ -72,7 +85,7 @@
             <div id="moveKnob" class="joy-knob"></div>
             <span id="moveLabel" class="joy-label">GERAK</span>
           </div>
-          <button id="btnDualStun" class="touch-mini-btn stun-btn hidden" type="button">⚡</button>
+          <button id="btnDualStun" class="touch-mini-btn stun-btn hidden" type="button" aria-label="Stun P1">⚡</button>
         </div>
 
         <div id="localTouchBar" class="local-touch-bar hidden">
@@ -81,13 +94,19 @@
         </div>
 
         <div class="touch-right">
-          <div id="aimPad" class="joy-pad joy-pad-aim">
-            <div id="aimKnob" class="joy-knob joy-knob-aim"></div>
-            <span id="aimLabel" class="joy-label">ARAH</span>
+          <!-- Stick kanan cuma muncul di mode Lokal 2 STICK buat gerakin P2 (arah pedang ngikut analog) -->
+          <div id="p2MovePad" class="joy-pad joy-pad-p2 hidden">
+            <div id="p2MoveKnob" class="joy-knob joy-knob-p2"></div>
+            <span id="p2MoveLabel" class="joy-label">GERAK P2</span>
           </div>
 
           <div class="action-stack">
+            <button id="btnPotion" class="touch-btn act-potion" type="button" aria-label="Pakai Potion +30% HP">
+              <span class="potion-icon">🧪</span>
+              <span id="touchPotionCount" class="pill-count">0</span>
+            </button>
             <button id="btnActSecondary" class="touch-btn act-secondary hidden" type="button">
+              <span id="actSecondaryCd" class="cd-overlay"></span>
               <span id="actSecondaryLabel">⚔ TEBAS</span>
             </button>
             <button id="btnActPrimary" class="touch-btn act-primary" type="button">
@@ -106,25 +125,26 @@
           <div class="lobby-grid">
             <div class="mode-box">
               <h3>MAIN LOKAL</h3>
-              <p>Tes solo / mabar 1 layar laptop atau HP. Peta selalu acak tiap main!</p>
+              <p>Tes solo / mabar 1 layar laptop atau HP. Map sekarang jauh lebih luas dan selalu acak!</p>
               <ul class="key-list">
-                <li><strong>P1 (Lentera):</strong> WASD + Mouse + Spasi (Stun)</li>
-                <li><strong>P2 (Pedang):</strong> Panah + Enter / Shift (Tebas)</li>
-                <li><strong>Tes Gelap P2:</strong> Klik tombol <strong>👁 P1/P2</strong> di bawah</li>
+                <li><strong>P1 (Lentera):</strong> WASD (gerak + arah lentera), Spasi (stun dekat), E (potion)</li>
+                <li><strong>P2 (Pedang):</strong> Panah (gerak + arah tebas), Enter / Shift (tebas), H (potion)</li>
+                <li><strong>Peti Potion:</strong> Buka peti di map buat dapet Potion (+30% HP)</li>
+                <li><strong>Tes Gelap P2:</strong> Tekan <strong>TAB</strong> atau tombol <strong>👁 P1</strong> di bawah</li>
               </ul>
-              <button id="btnLocal" class="btn btn-gold">MASUK DUNGEON</button>
+              <button id="btnLocal" class="btn btn-gold" type="button">MASUK DUNGEON</button>
             </div>
 
             <div class="mode-box">
               <h3>ONLINE CO-OP (PEERJS)</h3>
               <p>P1 layar terang &amp; nuntun jalan. P2 gelap total, cuma liat sorot lentera P1!</p>
-              <button id="btnCreate" class="btn btn-cyan">BUAT ROOM (JADI P1)</button>
+              <button id="btnCreate" class="btn btn-cyan" type="button">BUAT ROOM (JADI P1)</button>
 
               <div class="divider">atau gabung kawan</div>
 
               <div class="join-row">
                 <input id="roomInput" type="text" placeholder="DUNG-XXXX" maxlength="12" autocomplete="off" />
-                <button id="btnJoin" class="btn btn-maroon">GABUNG</button>
+                <button id="btnJoin" class="btn btn-maroon" type="button">GABUNG</button>
               </div>
               <div id="lobbyStatus" class="status-msg"></div>
             </div>
@@ -134,10 +154,10 @@
             <p>Kirim kode ini ke kawan lu (P2):</p>
             <div class="code-row">
               <strong id="roomCodeText">DUNG-0000</strong>
-              <button id="btnCopy" class="btn btn-small btn-gold">SALIN</button>
+              <button id="btnCopy" class="btn btn-small btn-gold" type="button">SALIN</button>
             </div>
             <p class="waiting-hint">Menunggu ksatria P2 tersambung...</p>
-            <button id="btnCancelWait" class="btn btn-ghost btn-small">BATAL</button>
+            <button id="btnCancelWait" class="btn btn-ghost btn-small" type="button">BATAL</button>
           </div>
         </div>
       </div>
@@ -149,8 +169,8 @@
           <p id="endReason" class="end-reason">Kabel sihir terputus!</p>
           <div id="endStats" class="end-stats"></div>
           <div class="end-actions">
-            <button id="btnRestart" class="btn btn-gold">ULANGI (PETA BARU)</button>
-            <button id="btnBackLobby" class="btn btn-ghost">KE GERBANG</button>
+            <button id="btnRestart" class="btn btn-gold" type="button">ULANGI (PETA BARU)</button>
+            <button id="btnBackLobby" class="btn btn-ghost" type="button">KE GERBANG</button>
           </div>
           <p id="waitHostMsg" class="status-msg hidden"></p>
         </div>

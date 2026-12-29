@@ -11,7 +11,9 @@
   --muted: #b09e90;
   --cyan: #48d6eb;
   --emerald: #38c172;
+  --amber: #f59f00;
   --danger: #e03131;
+  --potion: #e64980;
 }
 
 * {
@@ -45,7 +47,7 @@ body.playing {
 
 .app {
   width: 100%;
-  max-width: 1320px;
+  max-width: 1360px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -85,11 +87,11 @@ body.playing .title-bar {
   display: none !important;
 }
 
-/* HUD Medieval */
+/* ============ HUD MEDIEVAL ============ */
 .hud {
   width: 100%;
   display: grid;
-  grid-template-columns: 1fr 1.25fr 1fr;
+  grid-template-columns: 1fr 1.32fr 1fr;
   gap: 8px;
   align-items: stretch;
 }
@@ -104,7 +106,7 @@ body.playing .title-bar {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 3px;
+  gap: 4px;
 }
 
 .p1-card {
@@ -120,38 +122,98 @@ body.playing .title-bar {
   justify-content: space-between;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
 }
 
 .hud-label {
   font-family: "Cinzel", Georgia, serif;
-  font-size: clamp(0.66rem, 1.4vw, 0.82rem);
+  font-size: clamp(0.66rem, 1.35vw, 0.82rem);
   font-weight: 700;
   letter-spacing: 0.7px;
   display: flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
 }
 
 .you-tag {
   font-family: "Courier New", monospace;
   background: var(--brass);
   color: #1a1004;
-  font-size: 0.6rem;
+  font-size: 0.58rem;
   font-weight: bold;
   padding: 1px 5px;
   border-radius: 3px;
 }
 
-.hearts {
-  font-size: clamp(0.85rem, 1.8vw, 1.05rem);
-  letter-spacing: 2px;
+/* HP Bar Persentase (100% -> 0%) */
+.hp-percent {
+  font-size: clamp(0.76rem, 1.55vw, 0.94rem);
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+  color: #7df0a5;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
   line-height: 1;
+}
+
+.hp-percent.hp-warn {
+  color: #ffd43b;
+}
+
+.hp-percent.hp-danger {
+  color: #ff6b6b;
+  animation: hpTextPulse 0.65s ease-in-out infinite alternate;
+}
+
+.hp-bar-wrap {
+  width: 100%;
+  height: 13px;
+  background: #0d0a0e;
+  border: 1px solid #59474a;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.65);
+}
+
+.hp-bar-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #69db7c 0%, #2f9e44 65%, #1e6e2e 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38);
+  transition: width 0.2s ease, background 0.2s ease, filter 0.15s ease;
+}
+
+.p1-hp-fill {
+  background: linear-gradient(180deg, #63e6be 0%, #20c997 65%, #0ca678 100%);
+}
+
+.p2-hp-fill {
+  background: linear-gradient(180deg, #8ce99a 0%, #37b24d 65%, #237032 100%);
+}
+
+.hp-bar-fill.hp-warn {
+  background: linear-gradient(180deg, #ffe066 0%, #f59f00 65%, #c96f00 100%);
+}
+
+.hp-bar-fill.hp-danger {
+  background: linear-gradient(180deg, #ff6b6b 0%, #e03131 65%, #9c1212 100%);
+  animation: hpBarPulse 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes hpBarPulse {
+  from { filter: brightness(0.95); }
+  to { filter: brightness(1.3); }
+}
+
+@keyframes hpTextPulse {
+  from { opacity: 0.75; }
+  to { opacity: 1; }
 }
 
 .mini-bar-wrap {
   width: 100%;
-  height: 9px;
+  height: 8px;
   background: #0d0a0e;
   border: 1px solid #493c3e;
   border-radius: 3px;
@@ -161,7 +223,7 @@ body.playing .title-bar {
 }
 
 .kill-wrap {
-  height: 18px;
+  height: 15px;
   border-color: #5e2228;
 }
 
@@ -175,14 +237,40 @@ body.playing .title-bar {
   background: linear-gradient(90deg, #b87b1b, #ffd966, #67e8f9);
 }
 
+.card-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
 .hud-card small {
-  font-size: 0.6rem;
+  font-size: 0.58rem;
   color: var(--muted);
   letter-spacing: 0.5px;
 }
 
-.kill-stat {
+.potion-pill {
   font-size: 0.66rem;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #231820;
+  border: 1px solid #59444c;
+  color: #cbb8a8;
+  line-height: 1.25;
+}
+
+.potion-pill.has-potion {
+  background: #3d1226;
+  border-color: #f06595;
+  color: #ffd6e5;
+  box-shadow: 0 0 8px rgba(230, 73, 128, 0.35);
+}
+
+.kill-stat {
+  font-size: 0.62rem;
   font-weight: bold;
   color: #f4d38c;
   padding-left: 6px;
@@ -197,7 +285,7 @@ body.playing .title-bar {
 
 .stage-text {
   font-family: "Cinzel", Georgia, serif;
-  font-size: clamp(0.72rem, 1.55vw, 0.92rem);
+  font-size: clamp(0.72rem, 1.5vw, 0.9rem);
   font-weight: 700;
   color: var(--brass);
   letter-spacing: 0.8px;
@@ -205,18 +293,20 @@ body.playing .title-bar {
 
 .mid-stats {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
   justify-content: center;
 }
 
 .badge {
-  font-size: 0.66rem;
-  padding: 2px 7px;
+  font-size: 0.64rem;
+  padding: 2px 6px;
   border-radius: 3px;
   background: #2b2229;
   border: 1px solid #5a4a4c;
   color: var(--parchment);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .badge-locked {
@@ -242,7 +332,7 @@ body.playing .title-bar {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.6rem;
+  font-size: 0.58rem;
   color: var(--muted);
 }
 
@@ -273,7 +363,7 @@ body.playing .title-bar {
   color: #f6e0b3;
 }
 
-/* Canvas Wrapper */
+/* ============ CANVAS VIEWPORT (16:9 - 1280x720) ============ */
 .stage-shell {
   position: relative;
   width: 100%;
@@ -293,12 +383,13 @@ body.playing .title-bar {
   display: block;
   width: 100%;
   height: auto;
-  max-height: calc(100dvh - 142px);
-  max-width: calc((100dvh - 142px) * (5 / 3));
+  aspect-ratio: 16 / 9;
+  max-height: calc(100dvh - 166px);
+  max-width: calc((100dvh - 166px) * (16 / 9));
   object-fit: contain;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  cursor: crosshair;
+  cursor: default;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -308,7 +399,7 @@ body:not(.playing) #gameCanvas {
   min-height: 430px;
 }
 
-/* Overlays */
+/* ============ OVERLAYS ============ */
 .overlay {
   position: absolute;
   inset: 0;
@@ -324,7 +415,7 @@ body:not(.playing) #gameCanvas {
 
 .panel {
   width: 100%;
-  max-width: 780px;
+  max-width: 800px;
   background: linear-gradient(180deg, #271e24 0%, #161116 100%);
   border: 3px solid var(--brass);
   outline: 2px solid #2b1d17;
@@ -374,8 +465,8 @@ body:not(.playing) #gameCanvas {
 
 .key-list {
   list-style: none;
-  font-size: 0.73rem;
-  line-height: 1.65;
+  font-size: 0.72rem;
+  line-height: 1.62;
   background: #201820;
   border: 1px solid #43373a;
   border-radius: 4px;
@@ -535,7 +626,7 @@ body:not(.playing) #gameCanvas {
   flex-wrap: wrap;
 }
 
-/* Footer */
+/* ============ FOOTER ============ */
 .footer-bar {
   width: 100%;
   display: flex;
@@ -550,7 +641,7 @@ body:not(.playing) #gameCanvas {
 }
 
 .controls-hint {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   color: #e4d2b3;
 }
 
@@ -568,7 +659,7 @@ body:not(.playing) #gameCanvas {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  padding: 14px clamp(12px, 3vw, 28px);
+  padding: 12px clamp(12px, 3vw, 26px) 24px;
   z-index: 15;
   user-select: none;
   -webkit-user-select: none;
@@ -585,11 +676,11 @@ body:not(.playing) #gameCanvas {
 
 .joy-pad {
   position: relative;
-  width: clamp(98px, 19vw, 134px);
-  height: clamp(98px, 19vw, 134px);
+  width: clamp(96px, 17vw, 130px);
+  height: clamp(96px, 17vw, 130px);
   border-radius: 50%;
   background: radial-gradient(circle, rgba(24, 18, 22, 0.48) 0%, rgba(212, 163, 70, 0.22) 100%);
-  border: 2px solid rgba(212, 163, 70, 0.6);
+  border: 2px solid rgba(212, 163, 70, 0.62);
   box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.45);
   pointer-events: auto;
   touch-action: none;
@@ -598,11 +689,11 @@ body:not(.playing) #gameCanvas {
   align-items: center;
 }
 
-.joy-pad-aim {
-  width: clamp(82px, 15vw, 108px);
-  height: clamp(82px, 15vw, 108px);
-  border-color: rgba(72, 214, 235, 0.6);
-  background: radial-gradient(circle, rgba(16, 26, 30, 0.48) 0%, rgba(72, 214, 235, 0.18) 100%);
+.joy-pad-p2 {
+  width: clamp(86px, 15vw, 114px);
+  height: clamp(86px, 15vw, 114px);
+  border-color: rgba(224, 49, 49, 0.72);
+  background: radial-gradient(circle, rgba(30, 14, 18, 0.5) 0%, rgba(158, 27, 36, 0.24) 100%);
 }
 
 .joy-knob {
@@ -617,43 +708,62 @@ body:not(.playing) #gameCanvas {
   pointer-events: none;
 }
 
-.joy-knob-aim {
-  background: radial-gradient(circle at 35% 35%, #a5f3fc, #167a8a);
-  border-color: #ecfeff;
+.joy-knob-p2 {
+  background: radial-gradient(circle at 35% 35%, #ffa8a8, #a61e29);
+  border-color: #ffe3e3;
 }
 
 .joy-label {
   position: absolute;
-  bottom: -18px;
-  font-size: 0.58rem;
+  bottom: -17px;
+  font-size: 0.56rem;
   font-weight: bold;
   letter-spacing: 0.8px;
-  color: rgba(243, 228, 198, 0.82);
+  white-space: nowrap;
+  color: rgba(243, 228, 198, 0.86);
   text-shadow: 0 1px 3px #000;
   pointer-events: none;
 }
 
+/* Cluster tombol aksi gaya Soul Knight: tidak numpuk tinggi di layar pendek */
 .action-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  gap: 8px 10px;
+  align-items: end;
+  justify-items: end;
   pointer-events: none;
+}
+
+.act-potion {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.act-secondary {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.act-primary {
+  grid-column: 2;
+  grid-row: 2;
 }
 
 .touch-btn {
   position: relative;
   overflow: hidden;
-  width: clamp(74px, 15vw, 96px);
-  height: clamp(74px, 15vw, 96px);
+  width: clamp(72px, 14vw, 92px);
+  height: clamp(72px, 14vw, 92px);
   border-radius: 50%;
   border: 3px solid var(--brass);
   background: radial-gradient(circle at 35% 30%, rgba(160, 26, 35, 0.88), rgba(74, 4, 10, 0.92));
   color: #fff3dc;
   font-family: "Cinzel", Georgia, serif;
-  font-size: clamp(0.64rem, 1.8vw, 0.8rem);
+  font-size: clamp(0.62rem, 1.7vw, 0.78rem);
   font-weight: 900;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
   box-shadow: 0 5px 16px rgba(0, 0, 0, 0.55);
   pointer-events: auto;
   touch-action: none;
@@ -661,6 +771,7 @@ body:not(.playing) #gameCanvas {
   justify-content: center;
   align-items: center;
   text-align: center;
+  cursor: pointer;
 }
 
 .touch-btn:active {
@@ -672,10 +783,51 @@ body:not(.playing) #gameCanvas {
   background: radial-gradient(circle at 35% 30%, rgba(34, 166, 189, 0.9), rgba(14, 61, 79, 0.94));
 }
 
-.act-secondary {
-  width: clamp(62px, 12vw, 76px);
-  height: clamp(62px, 12vw, 76px);
-  font-size: 0.62rem;
+.touch-btn.act-secondary {
+  width: clamp(58px, 11vw, 72px);
+  height: clamp(58px, 11vw, 72px);
+  font-size: clamp(0.56rem, 1.4vw, 0.64rem);
+}
+
+.touch-btn.act-potion {
+  width: clamp(48px, 9.5vw, 58px);
+  height: clamp(48px, 9.5vw, 58px);
+  border-width: 2px;
+  border-color: #f783ac;
+  background: radial-gradient(circle at 35% 30%, rgba(214, 51, 108, 0.9), rgba(102, 16, 48, 0.94));
+  overflow: visible;
+}
+
+.touch-btn.act-potion.is-empty {
+  opacity: 0.52;
+  filter: grayscale(0.55);
+}
+
+.potion-icon {
+  font-size: clamp(1.1rem, 2.6vw, 1.38rem);
+  line-height: 1;
+}
+
+.pill-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--brass);
+  border: 2px solid #1b1106;
+  color: #1c1004;
+  font-family: "Courier New", monospace;
+  font-size: 0.66rem;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 4;
+  pointer-events: none;
 }
 
 .cd-overlay {
@@ -686,24 +838,26 @@ body:not(.playing) #gameCanvas {
   height: 0%;
   background: rgba(0, 0, 0, 0.62);
   pointer-events: none;
+  z-index: 1;
 }
 
-.touch-btn > span:not(.cd-overlay) {
+.touch-btn > span:not(.cd-overlay):not(.pill-count) {
   position: relative;
   z-index: 2;
 }
 
 .touch-mini-btn {
-  width: 58px;
-  height: 58px;
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
   border: 2px solid #ffd966;
-  background: rgba(20, 96, 118, 0.9);
+  background: rgba(20, 96, 118, 0.92);
   color: #fff;
-  font-size: 1.25rem;
+  font-size: 1.2rem;
   pointer-events: auto;
   touch-action: none;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
 }
 
 .touch-mini-btn:active {
@@ -715,34 +869,53 @@ body:not(.playing) #gameCanvas {
   gap: 6px;
   align-items: center;
   pointer-events: auto;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 
 .pill-btn {
-  background: rgba(24, 18, 22, 0.84);
+  background: rgba(24, 18, 22, 0.86);
   border: 2px solid var(--brass-dark);
   color: var(--parchment);
   font-family: "Courier New", monospace;
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   font-weight: bold;
-  padding: 6px 10px;
+  padding: 5px 10px;
   border-radius: 999px;
   touch-action: none;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
+.pill-btn:active {
+  transform: scale(0.95);
+}
+
+/* ============ RESPONSIF: HP PORTRAIT ============ */
 @media (max-width: 720px) and (orientation: portrait) {
+  body.playing {
+    padding: 4px;
+  }
   .hud {
     grid-template-columns: 1fr 1fr;
     gap: 5px;
   }
+  .hud-card {
+    padding: 5px 8px;
+    gap: 3px;
+  }
+  .hp-bar-wrap {
+    height: 11px;
+  }
   .hud-center {
     grid-column: 1 / -1;
     flex-direction: row;
+    flex-wrap: wrap;
     justify-content: space-between;
     padding: 5px 8px;
+    gap: 5px;
   }
   .tension-wrap {
-    max-width: 110px;
+    max-width: 115px;
   }
   .lobby-grid {
     grid-template-columns: 1fr;
@@ -751,7 +924,7 @@ body:not(.playing) #gameCanvas {
     flex-direction: column;
   }
   #gameCanvas {
-    max-height: 52dvh;
+    max-height: 50dvh;
     max-width: 100%;
   }
   body:not(.playing) #gameCanvas {
@@ -759,11 +932,31 @@ body:not(.playing) #gameCanvas {
   }
   .touch-layer {
     position: relative;
-    padding: 16px 12px 24px;
+    flex-wrap: wrap;
+    gap: 8px 6px;
+    padding: 12px 10px 26px;
     background: linear-gradient(180deg, #161116 0%, #0d090d 100%);
     border-top: 2px solid #443537;
     width: 100%;
     align-items: center;
+  }
+  .local-touch-bar {
+    order: -1;
+    width: 100%;
+    justify-content: center;
+    margin-bottom: 4px;
+  }
+  .touch-left,
+  .touch-right {
+    gap: 8px;
+  }
+  .joy-pad {
+    width: clamp(82px, 24vw, 108px);
+    height: clamp(82px, 24vw, 108px);
+  }
+  .joy-pad-p2 {
+    width: clamp(74px, 21vw, 96px);
+    height: clamp(74px, 21vw, 96px);
   }
   .controls-hint {
     display: none;
@@ -774,6 +967,7 @@ body:not(.playing) #gameCanvas {
   }
 }
 
+/* ============ RESPONSIF: HP LANDSCAPE PENDEK ============ */
 @media (orientation: landscape) and (max-height: 540px) {
   body.playing {
     padding: 3px 6px;
@@ -789,12 +983,24 @@ body:not(.playing) #gameCanvas {
     padding: 3px 8px;
     gap: 2px;
   }
+  .hp-bar-wrap {
+    height: 10px;
+  }
+  .mini-bar-wrap {
+    height: 6px;
+  }
+  .kill-wrap {
+    height: 13px;
+  }
   .hud-card small {
     display: none;
   }
+  .card-foot {
+    justify-content: flex-end;
+  }
   #gameCanvas {
-    max-height: calc(100dvh - 86px);
-    max-width: calc((100dvh - 86px) * (5 / 3));
+    max-height: calc(100dvh - 102px);
+    max-width: calc((100dvh - 102px) * (16 / 9));
   }
   .footer-bar {
     padding: 3px 8px;
@@ -813,6 +1019,31 @@ body:not(.playing) #gameCanvas {
     gap: 6px;
   }
   .touch-layer {
-    padding: 10px 14px 20px;
+    padding: 8px 14px 22px;
+  }
+  .joy-pad {
+    width: clamp(80px, 15vw, 104px);
+    height: clamp(80px, 15vw, 104px);
+  }
+  .joy-pad-p2 {
+    width: clamp(72px, 13vw, 94px);
+    height: clamp(72px, 13vw, 94px);
+  }
+  .touch-btn {
+    width: clamp(62px, 12vw, 76px);
+    height: clamp(62px, 12vw, 76px);
+  }
+  .touch-btn.act-secondary {
+    width: clamp(50px, 9.5vw, 62px);
+    height: clamp(50px, 9.5vw, 62px);
+  }
+  .touch-btn.act-potion {
+    width: clamp(44px, 8.5vw, 52px);
+    height: clamp(44px, 8.5vw, 52px);
+  }
+  .touch-mini-btn {
+    width: 46px;
+    height: 46px;
+    font-size: 1.05rem;
   }
 }

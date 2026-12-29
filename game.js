@@ -10,29 +10,53 @@
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = false;
 
+  const VIEW_W = canvas.width;  // 1280
+  const VIEW_H = canvas.height; // 720
+
   const lightCanvas = document.createElement("canvas");
-  lightCanvas.width = canvas.width;
-  lightCanvas.height = canvas.height;
+  lightCanvas.width = VIEW_W;
+  lightCanvas.height = VIEW_H;
   const lctx = lightCanvas.getContext("2d");
 
+  // Map jauh lebih luas (42x26 tile = 2016x1248, hampir 3x area versi lama)
   const TILE = 48;
-  const COLS = 25;
-  const ROWS = 15;
-  const W = COLS * TILE; // 1200
-  const H = ROWS * TILE; // 720
+  const COLS = 42;
+  const ROWS = 26;
+  const W = COLS * TILE; // 2016
+  const H = ROWS * TILE; // 1248
 
-  const TOTAL_STAGES = 5; // 4 dungeon acak (0..3) + 1 dungeon BOSS (4)
+  const TOTAL_STAGES = 5; // 4 dungeon acak (0..3) + 1 arena BOSS (4)
   const BOSS_STAGE_INDEX = 4;
 
+  // Stats pemain (HP persentase 100 ke 0)
+  const MAX_HP = 100;
+  const POTION_HEAL = 30;
+  const MAX_POTIONS = 5;
+
   const PLAYER_RADIUS = 14;
-  const PLAYER_SPEED = 224;
+  const PLAYER_SPEED = 232;
   const BOSS_RADIUS = 26;
-  const TETHER_WARN = 282;
-  const TETHER_DANGER = 362;
-  const TETHER_SNAP = 450;
-  const FLASH_DIST = 465;
+
+  // Kabel sihir lebih lega buat map besar, tetap muat di viewport 2-stick
+  const TETHER_WARN = 310;
+  const TETHER_DANGER = 400;
+  const TETHER_SNAP = 490;
+
+  // Pencahayaan lentera P1
+  const FLASH_DIST = 435;
   const FLASH_HALF_ANGLE = 0.56;
-  const STUN_COOLDOWN = 2.9;
+
+  // Nerf jangkauan & durasi stun P1 (jarak dekat, 0 DMG, terhalang tembok)
+  const STUN_RADIUS = 88;
+  const STUN_CONE_DIST = 128;
+  const STUN_CONE_HALF_ANGLE = 0.45;
+  const STUN_ENEMY_DUR = 1.5;
+  const STUN_BOSS_DUR = 1.2;
+  const STUN_COOLDOWN = 3.8;
+
+  const SWORD_RANGE = 88;
+  const SWORD_HALF_ARC = 1.15;
+  const SWORD_CD = 0.34;
 
   const STAGE_NAMES = [
     "1-1 • GERBANG LELUHUR",
@@ -189,7 +213,6 @@
     "..............",
   ];
 
-  // Boss: Raja Besi (18x18 pixel art, scale 4 = 72x72px)
   const PAL_BOSS = {
     k: "#120c10",
     D: "#3c3b4a",
@@ -219,6 +242,31 @@
     "....kDDk..kDDk....",
     "...kHHHk..kHHHk...",
     "...kkkkk..kkkkk...",
+  ];
+
+  // Sprite Botol Potion (+30% HP)
+  const PAL_POTION = {
+    k: "#1b1016",
+    c: "#c79a52",
+    g: "#d9ecf2",
+    w: "#ffffff",
+    p: "#ff4f87",
+    d: "#a61e4d",
+    l: "#ffa8c5",
+  };
+  const SPRITE_POTION = [
+    "....kkkk....",
+    "...kcccck...",
+    "...kcccck...",
+    "....kggk....",
+    "...kgwgk....",
+    "..kplpppk...",
+    ".kplppppdk..",
+    ".kppppppdk..",
+    ".kpddppddk..",
+    "..kdddddk...",
+    "...kkkkk....",
+    "............",
   ];
 
   let p1SheetImg = null;
@@ -263,14 +311,23 @@
   const controlsHint = document.getElementById("controlsHint");
   const rotateHint = document.getElementById("rotateHint");
 
-  const p1HeartsEl = document.getElementById("p1Hearts");
-  const p2HeartsEl = document.getElementById("p2Hearts");
+  const p1HpText = document.getElementById("p1HpText");
+  const p1HpWrap = document.getElementById("p1HpWrap");
+  const p1HpBar = document.getElementById("p1HpBar");
+  const p1PotionText = document.getElementById("p1PotionText");
   const p1Tag = document.getElementById("p1Tag");
+
+  const p2HpText = document.getElementById("p2HpText");
+  const p2HpWrap = document.getElementById("p2HpWrap");
+  const p2HpBar = document.getElementById("p2HpBar");
+  const p2PotionText = document.getElementById("p2PotionText");
   const p2Tag = document.getElementById("p2Tag");
+
   const pulseBar = document.getElementById("pulseBar");
   const killText = document.getElementById("killText");
   const stageText = document.getElementById("stageText");
   const keyStatus = document.getElementById("keyStatus");
+  const chestStatus = document.getElementById("chestStatus");
   const timerText = document.getElementById("timerText");
   const tensionBar = document.getElementById("tensionBar");
 
@@ -290,18 +347,21 @@
   const btnMute = document.getElementById("btnMute");
   const btnFullscreen = document.getElementById("btnFullscreen");
   const btnPadToggle = document.getElementById("btnPadToggle");
+  const btnViewToggle = document.getElementById("btnViewToggle");
 
   const touchLayer = document.getElementById("touchLayer");
   const movePad = document.getElementById("movePad");
   const moveKnob = document.getElementById("moveKnob");
   const moveLabel = document.getElementById("moveLabel");
-  const aimPad = document.getElementById("aimPad");
-  const aimKnob = document.getElementById("aimKnob");
-  const aimLabel = document.getElementById("aimLabel");
+  const p2MovePad = document.getElementById("p2MovePad");
+  const p2MoveKnob = document.getElementById("p2MoveKnob");
+  const btnPotion = document.getElementById("btnPotion");
+  const touchPotionCount = document.getElementById("touchPotionCount");
   const btnActPrimary = document.getElementById("btnActPrimary");
   const actPrimaryLabel = document.getElementById("actPrimaryLabel");
   const actPrimaryCd = document.getElementById("actPrimaryCd");
   const btnActSecondary = document.getElementById("btnActSecondary");
+  const actSecondaryCd = document.getElementById("actSecondaryCd");
   const btnDualStun = document.getElementById("btnDualStun");
   const localTouchBar = document.getElementById("localTouchBar");
   const btnSwitchRole = document.getElementById("btnSwitchRole");
@@ -358,8 +418,24 @@
         tone(640, 190, 0.12, "triangle", 0.07, 0.06);
         break;
       case "pulse":
-        tone(420, 920, 0.13, "sine", 0.09);
-        tone(880, 290, 0.2, "triangle", 0.07, 0.08);
+        tone(420, 820, 0.1, "sine", 0.08);
+        tone(760, 260, 0.16, "triangle", 0.06, 0.06);
+        break;
+      case "chest":
+        tone(280, 420, 0.09, "square", 0.08, 0);
+        tone(420, 620, 0.11, "triangle", 0.09, 0.08);
+        tone(660, 880, 0.16, "sine", 0.07, 0.16);
+        break;
+      case "pickup_potion":
+        tone(540, 740, 0.08, "sine", 0.08, 0);
+        tone(780, 1020, 0.11, "triangle", 0.07, 0.07);
+        break;
+      case "potion":
+        tone(440, 660, 0.1, "sine", 0.09, 0);
+        tone(660, 990, 0.16, "sine", 0.08, 0.09);
+        break;
+      case "potion_empty":
+        tone(220, 160, 0.08, "square", 0.05);
         break;
       case "key":
         tone(523, 523, 0.09, "square", 0.08, 0);
@@ -414,7 +490,7 @@
     }
   }
 
-  // ===================== STATE & JARINGAN =====================
+  // ===================== STATE, KAMERA & JARINGAN =====================
   let role = "local"; // "local" | "host" | "client"
   let peer = null;
   let conn = null;
@@ -424,6 +500,9 @@
   let localMapVersion = -1;
   let lastMapReqTime = 0;
   let lastEndShown = "";
+  let camX = 0;
+  let camY = 0;
+  let needCamSnap = true;
 
   const isTouchDevice =
     window.matchMedia("(pointer: coarse)").matches ||
@@ -431,17 +510,16 @@
     navigator.maxTouchPoints > 0;
 
   let showTouchControls = isTouchDevice;
-  let localActiveHero = "p1"; // mode HP lokal 1 stick
-  let localViewRole = "p1";   // perspektif kursor & gelap/terang di mode lokal ("p1" | "p2")
+  let localActiveHero = "p1"; // mode lokal 1 stick
+  let localViewRole = "p1";   // perspektif gelap/terang & kamera di mode lokal ("p1" | "p2")
   let localDualPad = false;
 
   const moveJoy = { id: null, x: 0, y: 0, active: false };
-  const aimJoy = { id: null, x: 0, y: 0, active: false };
+  const p2MoveJoy = { id: null, x: 0, y: 0, active: false };
 
   const keys = new Set();
-  const mouse = { x: W / 2, y: H / 2, active: false };
-  const clientInput = { up: false, down: false, left: false, right: false, mx: 0, my: 0, attack: false, aimAngle: null };
-  const remoteP2Input = { up: false, down: false, left: false, right: false, mx: 0, my: 0, attack: false, aimAngle: null };
+  const clientInput = { up: false, down: false, left: false, right: false, mx: 0, my: 0, attack: false, usePotion: false };
+  const remoteP2Input = { up: false, down: false, left: false, right: false, mx: 0, my: 0, attack: false, usePotion: false };
 
   // Data peta
   let currentMapLines = [];
@@ -457,6 +535,7 @@
     mapVersion: 0,
     time: 0,
     kills: 0,
+    totalChestsOpened: 0,
     failReason: "",
     hasKey: false,
     bossDefeated: false,
@@ -468,6 +547,8 @@
     exitPos: { x: W / 2, y: 24 },
     p1: createPlayer(0, 0, -Math.PI / 2),
     p2: createPlayer(0, 0, -Math.PI / 2),
+    chests: [],
+    groundPotions: [],
     enemies: [],
     boss: null,
     bossProjectiles: [],
@@ -482,8 +563,9 @@
       x,
       y,
       angle,
-      hp: 3,
-      maxHp: 3,
+      hp: MAX_HP,
+      maxHp: MAX_HP,
+      potions: 0,
       inv: 0,
       pulseTimer: 0,
       pulseCd: 0,
@@ -493,7 +575,6 @@
     };
   }
 
-  // Siapa yang sedang melihat layar ini? ("p1" = terang penuntun, "p2" = gelap bergantung senter P1)
   function getViewerRole() {
     if (role === "host") return "p1";
     if (role === "client") return "p2";
@@ -507,12 +588,48 @@
 
   function addFloatText(x, y, text, color = "#ffe066", life = 0.85) {
     state.floatTexts.push({ x, y, text, color, life, maxLife: life });
-    if (state.floatTexts.length > 20) state.floatTexts.shift();
+    if (state.floatTexts.length > 26) state.floatTexts.shift();
   }
 
-  // ===================== GENERATOR MAP ACAK (4 DUNGEON + 1 BOSS) =====================
+  function updateCamera(dt, instant = false) {
+    let tx = W / 2;
+    let ty = H / 2;
+    if (role === "local" && localDualPad) {
+      tx = (state.p1.x + state.p2.x) / 2;
+      ty = (state.p1.y + state.p2.y) / 2;
+    } else if (getViewerRole() === "p2") {
+      tx = state.p2.x;
+      ty = state.p2.y;
+    } else {
+      tx = state.p1.x;
+      ty = state.p1.y;
+    }
+
+    const targetX = Math.max(0, Math.min(W - VIEW_W, tx - VIEW_W / 2));
+    const targetY = Math.max(0, Math.min(H - VIEW_H, ty - VIEW_H / 2));
+
+    if (instant || needCamSnap) {
+      camX = targetX;
+      camY = targetY;
+      needCamSnap = false;
+    } else {
+      const smooth = 1 - Math.exp(-9 * dt);
+      camX += (targetX - camX) * smooth;
+      camY += (targetY - camY) * smooth;
+    }
+  }
+
+  // ===================== GENERATOR MAP ACAK LUAS (42x26) =====================
   function randInt(min, max) {
     return min + Math.floor(Math.random() * (max - min + 1));
+  }
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
   }
 
   function makeEmptyMatrix() {
@@ -525,15 +642,18 @@
       }
       mat.push(row);
     }
-    // Gerbang keluar di tengah atas + obor dinding
-    mat[0][11] = "E";
-    mat[0][12] = "E";
-    mat[0][6] = "T";
-    mat[0][18] = "T";
-    mat[7][0] = "T";
-    mat[7][COLS - 1] = "T";
-    mat[ROWS - 1][6] = "T";
-    mat[ROWS - 1][18] = "T";
+    // Gerbang keluar di tengah atas
+    mat[0][20] = "E";
+    mat[0][21] = "E";
+    // Obor dinding merata sepanjang tepi arena luas
+    for (const c of [6, 13, 28, 35]) {
+      mat[0][c] = "T";
+      mat[ROWS - 1][c] = "T";
+    }
+    for (const r of [6, 13, 19]) {
+      mat[r][0] = "T";
+      mat[r][COLS - 1] = "T";
+    }
     return mat;
   }
 
@@ -583,70 +703,71 @@
     }
   }
 
-  function shuffle(arr) {
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
-  }
-
   function generateStageLines(stageIdx) {
-    const p1c = 11;
-    const p1r = 12;
-    const p2c = 13;
-    const p2r = 12;
+    const p1c = 19;
+    const p1r = 23;
+    const p2c = 22;
+    const p2r = 23;
 
-    // Stage 5 (index 4): Arena BOSS Tahta Raja Besi
+    // Stage 5 (index 4): Arena BOSS Tahta Raja Besi yang lega
     if (stageIdx === BOSS_STAGE_INDEX) {
       const mat = makeEmptyMatrix();
-      // Variasi pilar pelindung di arena boss
       const layout = randInt(0, 1);
       if (layout === 0) {
         const pillars = [
-          [6, 5], [7, 5], [6, 6],
-          [17, 5], [18, 5], [18, 6],
-          [6, 9], [7, 9], [6, 10],
-          [17, 9], [18, 9], [18, 10],
+          [9, 7], [10, 7], [9, 8],
+          [31, 7], [32, 7], [32, 8],
+          [9, 17], [10, 17], [9, 18],
+          [31, 17], [32, 17], [32, 18],
+          [15, 13], [26, 13],
         ];
         for (const [c, r] of pillars) mat[r][c] = "#";
       } else {
         const pillars = [
-          [5, 4], [6, 4], [18, 4], [19, 4],
-          [9, 8], [15, 8],
-          [5, 10], [6, 10], [18, 10], [19, 10],
+          [8, 6], [9, 6], [32, 6], [33, 6],
+          [13, 12], [14, 12], [27, 12], [28, 12],
+          [8, 18], [9, 18], [32, 18], [33, 18],
         ];
         for (const [c, r] of pillars) mat[r][c] = "#";
       }
 
-      // Tong kayu di sudut
-      const barrelSpots = [[2, 2], [22, 2], [2, 12], [22, 12], [4, 7], [20, 7]];
+      const barrelSpots = [
+        [2, 2], [3, 2], [38, 2], [39, 2],
+        [2, 23], [39, 23],
+        [6, 12], [35, 12],
+      ];
       for (const [c, r] of barrelSpots) if (mat[r][c] === ".") mat[r][c] = "B";
 
-      // Duri di sisi arena
-      const spikeSpots = [[9, 5], [15, 5], [9, 10], [15, 10]];
+      const spikeSpots = [
+        [13, 7], [28, 7], [13, 18], [28, 18],
+        [17, 16], [24, 16],
+      ];
       for (const [c, r] of spikeSpots) if (mat[r][c] === ".") mat[r][c] = "^";
+
+      // Peti potion di sisi arena boss
+      const chestSpots = [[4, 12], [37, 12], [4, 21], [37, 21]];
+      for (const [c, r] of chestSpots) if (mat[r][c] === ".") mat[r][c] = "C";
 
       mat[p1r][p1c] = "1";
       mat[p2r][p2c] = "2";
-      mat[4][12] = "X"; // Spawn BOSS Raja Besi
+      mat[6][21] = "X";
       return mat.map((row) => row.join(""));
     }
 
     // 4 Dungeon biasa (stageIdx 0..3): generate acak + verifikasi konektivitas BFS
-    for (let attempt = 0; attempt < 25; attempt++) {
+    for (let attempt = 0; attempt < 28; attempt++) {
       const mat = makeEmptyMatrix();
-      const style = randInt(0, 2); // 0: pilar acak, 1: sekat ruangan, 2: labirin longgar
+      const style = randInt(0, 2);
 
       const protectedCell = (c, r) =>
-        (r <= 2 && c >= 9 && c <= 14) || // area gerbang
-        (r >= 10 && r <= 13 && c >= 9 && c <= 15); // area spawn
+        (r <= 3 && c >= 17 && c <= 24) ||
+        (r >= 20 && r <= 24 && c >= 16 && c <= 25);
 
       if (style === 0) {
-        const count = randInt(6, 10);
+        const count = randInt(14, 20);
         for (let i = 0; i < count; i++) {
-          const bw = randInt(2, 3);
-          const bh = randInt(1, 3);
+          const bw = randInt(2, 4);
+          const bh = randInt(2, 3);
           const sc = randInt(2, COLS - bw - 2);
           const sr = randInt(2, ROWS - bh - 2);
           for (let r = sr; r < sr + bh; r++) {
@@ -656,36 +777,33 @@
           }
         }
       } else if (style === 1) {
-        // Sekat horizontal dengan celah lebar acak (2-3 tile biar kabel aman)
-        const rMid1 = randInt(4, 5);
-        const rMid2 = randInt(8, 9);
-        for (let c = 1; c < COLS - 1; c++) {
-          if (!protectedCell(c, rMid1)) mat[rMid1][c] = "#";
-          if (!protectedCell(c, rMid2)) mat[rMid2][c] = "#";
+        const rLines = [7, 13, 18];
+        for (const rl of rLines) {
+          for (let c = 1; c < COLS - 1; c++) {
+            if (!protectedCell(c, rl)) mat[rl][c] = "#";
+          }
+          const gaps = [randInt(3, 10), randInt(17, 23), randInt(30, 36)];
+          for (const gx of gaps) {
+            for (let d = 0; d < 3; d++) {
+              if (gx + d < COLS - 1) mat[rl][gx + d] = ".";
+            }
+          }
         }
-        const g1a = randInt(2, 8);
-        const g1b = randInt(15, 21);
-        const g2a = randInt(3, 9);
-        const g2b = randInt(14, 20);
-        for (let d = 0; d < 3; d++) {
-          if (g1a + d < COLS - 1) mat[rMid1][g1a + d] = ".";
-          if (g1b + d < COLS - 1) mat[rMid1][g1b + d] = ".";
-          if (g2a + d < COLS - 1) mat[rMid2][g2a + d] = ".";
-          if (g2b + d < COLS - 1) mat[rMid2][g2b + d] = ".";
-        }
-        // Sekat vertikal kecil
-        const cv = randInt(7, 17);
-        for (let r = 2; r < rMid2; r++) {
-          if (r !== rMid1 && Math.random() < 0.7 && !protectedCell(cv, r)) mat[r][cv] = "#";
+        for (const cv of [randInt(11, 15), randInt(26, 30)]) {
+          for (let r = 2; r < 22; r++) {
+            if (r === 7 || r === 13 || r === 18) continue;
+            if (r >= 9 && r <= 11) continue;
+            if (r >= 15 && r <= 16) continue;
+            if (Math.random() < 0.72 && !protectedCell(cv, r)) mat[r][cv] = "#";
+          }
         }
       } else {
-        // Labirin longgar: dinding garis acak
-        const segs = randInt(8, 12);
+        const segs = randInt(18, 25);
         for (let i = 0; i < segs; i++) {
-          const horiz = Math.random() < 0.55;
-          const len = randInt(3, 6);
-          const sc = randInt(2, COLS - 4);
-          const sr = randInt(2, ROWS - 4);
+          const horiz = Math.random() < 0.52;
+          const len = randInt(4, 9);
+          const sc = randInt(2, COLS - 5);
+          const sr = randInt(2, ROWS - 5);
           for (let k = 0; k < len; k++) {
             const c = horiz ? sc + k : sc;
             const r = horiz ? sr : sr + k;
@@ -696,77 +814,100 @@
         }
       }
 
-      // Cek konektivitas spawn -> gerbang
       let bfs = bfsReachable(mat, p1c, p1r);
-      if (!bfs.visited.has("11,1") || !bfs.visited.has("12,1") || !bfs.visited.has(`${p2c},${p2r}`)) {
-        carvePath(mat, p1c, p1r, 11, 1);
-        carvePath(mat, p2c, p2r, 12, 1);
+      if (!bfs.visited.has("20,1") || !bfs.visited.has("21,1") || !bfs.visited.has(`${p2c},${p2r}`)) {
+        carvePath(mat, p1c, p1r, 20, 1);
+        carvePath(mat, p2c, p2r, 21, 1);
         bfs = bfsReachable(mat, p1c, p1r);
       }
 
-      // Pilih posisi Kunci K yang lumayan jauh dari spawn & gerbang
       const keyCandidates = bfs.list.filter(([c, r]) => {
-        const dSpawn = Math.hypot(c - 12, r - 12);
-        const dExit = Math.hypot(c - 11.5, r - 1);
-        return dSpawn >= 8.5 && dExit >= 4.5 && r <= 10;
+        const dSpawn = Math.hypot(c - 20.5, r - 23);
+        const dExit = Math.hypot(c - 20.5, r - 1);
+        return dSpawn >= 14 && dExit >= 6 && r <= 18;
       });
       if (!keyCandidates.length) continue;
       const [kc, kr] = keyCandidates[randInt(0, keyCandidates.length - 1)];
       mat[kr][kc] = "K";
 
-      // Tempatkan tong kayu B tanpa memutus jalur spawn -> kunci -> gerbang
+      // Peti Potion C (3 s/d 5 peti per dungeon)
+      const targetChests = randInt(3, 5);
+      const chestPool = shuffle(
+        bfs.list.filter(([c, r]) => {
+          if (mat[r][c] !== ".") return false;
+          if (Math.hypot(c - 20.5, r - 23) < 6.5) return false;
+          if (Math.hypot(c - 20.5, r - 1) < 4) return false;
+          if (Math.hypot(c - kc, r - kr) < 3) return false;
+          return true;
+        })
+      );
+      const chestCoords = [];
+      for (const [cc, cr] of chestPool) {
+        if (chestCoords.length >= targetChests) break;
+        if (chestCoords.some(([ox, oy]) => Math.hypot(cc - ox, cr - oy) < 6.5)) continue;
+        mat[cr][cc] = "C";
+        chestCoords.push([cc, cr]);
+      }
+      if (chestCoords.length < 2) continue;
+
       const barrelPool = shuffle(
         bfs.list.filter(([c, r]) => {
           if (mat[r][c] !== ".") return false;
-          if (Math.hypot(c - 12, r - 12) < 4) return false;
+          if (Math.hypot(c - 20.5, r - 23) < 4.5) return false;
           if (Math.hypot(c - kc, r - kr) < 2) return false;
-          if (r <= 2 && c >= 9 && c <= 14) return false;
+          if (chestCoords.some(([ox, oy]) => Math.hypot(c - ox, r - oy) < 2)) return false;
+          if (r <= 3 && c >= 17 && c <= 24) return false;
           return true;
         })
       );
       let placedB = 0;
-      const targetB = randInt(4, 6);
+      const targetB = randInt(10, 14);
       for (const [bc, br] of barrelPool) {
         if (placedB >= targetB) break;
         mat[br][bc] = "B";
         const test = bfsReachable(mat, p1c, p1r);
-        if (test.visited.has(`${kc},${kr}`) && test.visited.has("11,1") && test.visited.has("12,1") && test.visited.has(`${p2c},${p2r}`)) {
+        const chestsOk = chestCoords.every(([cx, cy]) => test.visited.has(`${cx},${cy}`));
+        if (
+          test.visited.has(`${kc},${kr}`) &&
+          test.visited.has("20,1") &&
+          test.visited.has("21,1") &&
+          test.visited.has(`${p2c},${p2r}`) &&
+          chestsOk
+        ) {
           placedB++;
         } else {
           mat[br][bc] = ".";
         }
       }
 
-      // Hitung ulang sel yang bisa dijangkau
       const finalBfs = bfsReachable(mat, p1c, p1r);
 
-      // Tempatkan duri besi berkala ^
       const spikePool = shuffle(
         finalBfs.list.filter(([c, r]) => {
           if (mat[r][c] !== ".") return false;
-          if (Math.hypot(c - 12, r - 12) < 3.5) return false;
+          if (Math.hypot(c - 20.5, r - 23) < 4.5) return false;
           if (Math.hypot(c - kc, r - kr) < 2) return false;
-          if (r <= 2 && c >= 10 && c <= 13) return false;
+          if (chestCoords.some(([ox, oy]) => Math.hypot(c - ox, r - oy) < 2)) return false;
+          if (r <= 2 && c >= 18 && c <= 23) return false;
           return true;
         })
       );
-      const targetSp = Math.min(spikePool.length, 4 + stageIdx);
+      const targetSp = Math.min(spikePool.length, 9 + stageIdx * 2);
       for (let i = 0; i < targetSp; i++) {
         const [sc, sr] = spikePool[i];
         mat[sr][sc] = "^";
       }
 
-      // Spawn monster menyesuaikan lantai
       const enemyPool = shuffle(
         finalBfs.list.filter(([c, r]) => {
           if (mat[r][c] !== ".") return false;
-          return Math.hypot(c - 12, r - 12) >= 5.2;
+          return Math.hypot(c - 20.5, r - 23) >= 7.5;
         })
       );
       const recipe = [];
-      const slimes = stageIdx === 0 ? 3 : stageIdx === 3 ? 4 : 3;
-      const bats = stageIdx >= 2 ? 3 : 2;
-      const goblins = stageIdx === 0 ? 0 : stageIdx === 1 ? 1 : stageIdx === 2 ? 2 : 3;
+      const slimes = stageIdx === 0 ? 5 : stageIdx === 1 ? 5 : 6;
+      const bats = stageIdx === 0 ? 3 : stageIdx === 1 ? 4 : 5;
+      const goblins = stageIdx === 0 ? 1 : stageIdx === 1 ? 2 : stageIdx === 2 ? 3 : 5;
       for (let i = 0; i < slimes; i++) recipe.push("s");
       for (let i = 0; i < bats; i++) recipe.push("b");
       for (let i = 0; i < goblins; i++) recipe.push("g");
@@ -783,10 +924,11 @@
 
     // Fallback super aman
     const fb = makeEmptyMatrix();
-    fb[5][7] = "#"; fb[5][8] = "#"; fb[5][16] = "#"; fb[5][17] = "#";
-    fb[9][7] = "#"; fb[9][17] = "#";
-    fb[2][3] = "K";
-    fb[4][12] = "s"; fb[7][5] = "b"; fb[7][19] = "b"; fb[4][20] = "s";
+    fb[8][10] = "#"; fb[8][11] = "#"; fb[8][30] = "#"; fb[8][31] = "#";
+    fb[16][10] = "#"; fb[16][31] = "#";
+    fb[3][5] = "K";
+    fb[12][6] = "C"; fb[12][35] = "C"; fb[4][34] = "C";
+    fb[7][18] = "s"; fb[10][24] = "b"; fb[14][14] = "b"; fb[6][29] = "s"; fb[10][12] = "g";
     fb[p1r][p1c] = "1"; fb[p2r][p2c] = "2";
     return fb.map((row) => row.join(""));
   }
@@ -800,12 +942,13 @@
     barrels = [];
     banners = [];
 
-    let p1Spawn = { x: 11 * TILE + TILE / 2, y: 12 * TILE + TILE / 2 };
-    let p2Spawn = { x: 13 * TILE + TILE / 2, y: 12 * TILE + TILE / 2 };
+    let p1Spawn = { x: 19 * TILE + TILE / 2, y: 23 * TILE + TILE / 2 };
+    let p2Spawn = { x: 22 * TILE + TILE / 2, y: 23 * TILE + TILE / 2 };
     let keySpawn = null;
     let bossSpawn = null;
     const exitCols = [];
     const enemySpawns = [];
+    const chestSpawns = [];
 
     for (let r = 0; r < ROWS; r++) {
       const row = [];
@@ -816,7 +959,7 @@
         const cy = r * TILE + TILE / 2;
         if (ch === "#") {
           row.push("#");
-          if (r === 0 && (c === 3 || c === 9 || c === 15 || c === 21)) {
+          if (r === 0 && (c === 3 || c === 10 || c === 17 || c === 24 || c === 31 || c === 38)) {
             banners.push({ c, r, x: cx, y: cy });
           }
         } else if (ch === "T") {
@@ -837,6 +980,7 @@
           else if (ch === "2") p2Spawn = { x: cx, y: cy };
           else if (ch === "K") keySpawn = { x: cx, y: cy };
           else if (ch === "X") bossSpawn = { x: cx, y: cy };
+          else if (ch === "C") chestSpawns.push({ x: cx, y: cy });
           else if (ch === "s") enemySpawns.push({ type: "slime", x: cx, y: cy });
           else if (ch === "b") enemySpawns.push({ type: "bat", x: cx, y: cy });
           else if (ch === "g") enemySpawns.push({ type: "goblin", x: cx, y: cy });
@@ -847,16 +991,17 @@
 
     const exitX = exitCols.length ? exitCols.reduce((a, b) => a + b, 0) / exitCols.length : W / 2;
     localMapVersion = mapVersion;
-    return { p1Spawn, p2Spawn, keySpawn, bossSpawn, exitPos: { x: exitX, y: TILE * 0.52 }, enemySpawns };
+    needCamSnap = true;
+    return { p1Spawn, p2Spawn, keySpawn, bossSpawn, exitPos: { x: exitX, y: TILE * 0.52 }, enemySpawns, chestSpawns };
   }
 
   function createEnemyObj(type, x, y) {
     const cfg =
       type === "goblin"
-        ? { hp: 3, speed: 98, r: 17 }
+        ? { hp: 3, speed: 102, r: 17, dmg: 20 }
         : type === "bat"
-        ? { hp: 1, speed: 132, r: 15 }
-        : { hp: 2, speed: 78, r: 16 };
+        ? { hp: 1, speed: 134, r: 15, dmg: 12 }
+        : { hp: 2, speed: 80, r: 16, dmg: 15 };
     return {
       x,
       y,
@@ -865,6 +1010,7 @@
       maxHp: cfg.hp,
       speed: cfg.speed,
       r: cfg.r,
+      dmg: cfg.dmg,
       stun: 0,
       hit: 0,
       dir: Math.random() * Math.PI * 2,
@@ -886,19 +1032,25 @@
     state.stageClearTimer = 0;
     state.keyPos = info.keySpawn || { x: -999, y: -999 };
     state.exitPos = info.exitPos;
+    state.chests = info.chestSpawns.map((s) => ({ x: s.x, y: s.y, opened: false }));
+    state.groundPotions = [];
     state.bossProjectiles = [];
     state.slashes = [];
     state.stunWaves = [];
     state.particles = [];
     state.floatTexts = [];
 
-    const prevP1Hp = fullReset ? 3 : Math.min(3, state.p1.hp + 1);
-    const prevP2Hp = fullReset ? 3 : Math.min(3, state.p2.hp + 1);
+    const prevP1Hp = fullReset ? MAX_HP : Math.min(MAX_HP, state.p1.hp + 10);
+    const prevP2Hp = fullReset ? MAX_HP : Math.min(MAX_HP, state.p2.hp + 10);
+    const prevP1Pot = fullReset ? 0 : state.p1.potions;
+    const prevP2Pot = fullReset ? 0 : state.p2.potions;
 
     state.p1 = createPlayer(info.p1Spawn.x, info.p1Spawn.y, -Math.PI / 2);
     state.p2 = createPlayer(info.p2Spawn.x, info.p2Spawn.y, -Math.PI / 2);
     state.p1.hp = prevP1Hp;
     state.p2.hp = prevP2Hp;
+    state.p1.potions = prevP1Pot;
+    state.p2.potions = prevP2Pot;
 
     state.enemies = info.enemySpawns.map((s) => createEnemyObj(s.type, s.x, s.y));
 
@@ -906,14 +1058,14 @@
       state.boss = {
         x: info.bossSpawn.x,
         y: info.bossSpawn.y,
-        hp: 18,
-        maxHp: 18,
+        hp: 20,
+        maxHp: 20,
         r: BOSS_RADIUS,
         stun: 0,
         hit: 0,
         dir: Math.PI / 2,
         phase: 1,
-        mode: "chase", // chase | telegraph | dash | shoot_windup | recover
+        mode: "chase",
         timer: 1.8,
         dashVx: 0,
         dashVy: 0,
@@ -930,16 +1082,30 @@
     if (fullReset) {
       state.time = 0;
       state.kills = 0;
+      state.totalChestsOpened = 0;
       state.failReason = "";
     }
     state.status = "playing";
     lastEndShown = "";
     endOverlay.classList.add("hidden");
+    updateCamera(0, true);
 
     if (role === "host") {
       sendMapToClient();
       sendSnapshot();
     }
+  }
+
+  function syncViewButtons() {
+    const isLocal = role === "local";
+    btnViewToggle.classList.toggle("hidden", !isLocal);
+    if (isLocal) {
+      const view = getViewerRole();
+      btnViewToggle.textContent = view === "p1" ? "👁 P1" : "👁 P2";
+      btnViewToggle.classList.toggle("active-toggle", view === "p2");
+    }
+    p1Tag.classList.toggle("hidden", getViewerRole() !== "p1");
+    p2Tag.classList.toggle("hidden", getViewerRole() !== "p2");
   }
 
   function syncTouchUI() {
@@ -956,8 +1122,7 @@
       localTouchBar.classList.remove("hidden");
       if (localDualPad) {
         moveLabel.textContent = "P1 LENTERA";
-        aimLabel.textContent = "P2 PEDANG";
-        aimPad.classList.remove("hidden");
+        p2MovePad.classList.remove("hidden");
         btnDualStun.classList.remove("hidden");
         btnActPrimary.classList.remove("stun-style");
         actPrimaryLabel.textContent = "⚔ TEBAS";
@@ -965,9 +1130,8 @@
         btnSwitchRole.classList.add("hidden");
         btnDualToggle.textContent = "2 STICK";
       } else {
-        moveLabel.textContent = localActiveHero === "p1" ? "P1 GERAK" : "P2 GERAK";
-        aimLabel.textContent = localActiveHero === "p1" ? "ARAH LENTERA" : "ARAH PEDANG";
-        aimPad.classList.remove("hidden");
+        moveLabel.textContent = localActiveHero === "p1" ? "GERAK P1" : "GERAK P2";
+        p2MovePad.classList.add("hidden");
         btnDualStun.classList.add("hidden");
         btnActPrimary.classList.add("stun-style");
         actPrimaryLabel.textContent = "⚡ STUN";
@@ -978,20 +1142,18 @@
       }
     } else if (role === "host") {
       localTouchBar.classList.add("hidden");
+      p2MovePad.classList.add("hidden");
       btnDualStun.classList.add("hidden");
       btnActSecondary.classList.add("hidden");
-      aimPad.classList.remove("hidden");
       moveLabel.textContent = "GERAK P1";
-      aimLabel.textContent = "ARAH LENTERA";
       btnActPrimary.classList.add("stun-style");
       actPrimaryLabel.textContent = "⚡ STUN";
     } else {
       localTouchBar.classList.add("hidden");
+      p2MovePad.classList.add("hidden");
       btnDualStun.classList.add("hidden");
       btnActSecondary.classList.add("hidden");
-      aimPad.classList.remove("hidden");
       moveLabel.textContent = "GERAK P2";
-      aimLabel.textContent = "ARAH PEDANG";
       btnActPrimary.classList.remove("stun-style");
       actPrimaryLabel.textContent = "⚔ TEBAS";
     }
@@ -1008,29 +1170,25 @@
     if (role === "local") {
       localViewRole = "p1";
       localActiveHero = "p1";
-      p1Tag.classList.remove("hidden");
-      p2Tag.classList.add("hidden");
       controlsHint.textContent =
-        "P1: WASD + Mouse + Spasi (Stun) | P2: Panah + Enter/Shift (Tebas) | TAB: Ganti Kursor & Tes Gelap P2";
+        "P1: WASD + Spasi (Stun dekat) + E (Potion) | P2: Panah + Enter/Shift (Tebas) + H (Potion) | TAB: Ganti Layar P1/P2";
       loadStage(0, true);
     } else if (role === "host") {
-      p1Tag.classList.remove("hidden");
-      p2Tag.classList.add("hidden");
       controlsHint.textContent =
-        "KAMU P1 (PENUNTUN): Tuntun P2 ke Kunci & Gerbang! WASD / Joystick • Spasi / ⚡ = Stun (0 DMG)";
+        "KAMU P1 (PENUNTUN): Tuntun P2 ke Peti, Kunci & Gerbang! WASD / Analog • Spasi / ⚡ Stun • E / 🧪 Potion";
       loadStage(0, true);
     } else {
-      p1Tag.classList.add("hidden");
-      p2Tag.classList.remove("hidden");
       controlsHint.textContent =
-        "KAMU P2 (PETARUNG): Map gelap! Ikuti cahaya senter P1! WASD / Joystick • Spasi / ⚔ = Tebas";
+        "KAMU P2 (PETARUNG): Gelap! Ikuti cahaya P1! WASD / Analog • Spasi / ⚔ Tebas • E/H / 🧪 Potion";
       grid = [];
       localMapVersion = -1;
+      needCamSnap = true;
       state.status = "playing";
       lastEndShown = "";
       endOverlay.classList.add("hidden");
       if (conn && conn.open) conn.send({ type: "req_map" });
     }
+    syncViewButtons();
     syncTouchUI();
   }
 
@@ -1084,6 +1242,20 @@
     return { x: ox + cos * maxDist, y: oy + sin * maxDist };
   }
 
+  function hasLineOfSight(x1, y1, x2, y2, forLight = true) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const d = Math.hypot(dx, dy);
+    const steps = Math.max(1, Math.floor(d / 18));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const c = Math.floor((x1 + dx * t) / TILE);
+      const r = Math.floor((y1 + dy * t) / TILE);
+      if (isSolidTile(c, r, forLight)) return false;
+    }
+    return true;
+  }
+
   function normAngle(a) {
     while (a > Math.PI) a -= Math.PI * 2;
     while (a < -Math.PI) a += Math.PI * 2;
@@ -1098,17 +1270,10 @@
     if (d > FLASH_DIST) return false;
     const ang = Math.atan2(dy, dx);
     if (Math.abs(normAngle(ang - state.p1.angle)) > FLASH_HALF_ANGLE) return false;
-    const steps = Math.floor(d / 20);
-    for (let i = 1; i < steps; i++) {
-      const t = i / steps;
-      const c = Math.floor((state.p1.x + dx * t) / TILE);
-      const r = Math.floor((state.p1.y + dy * t) / TILE);
-      if (isSolidTile(c, r, true)) return false;
-    }
-    return true;
+    return hasLineOfSight(state.p1.x, state.p1.y, x, y, true);
   }
 
-  // ===================== PARTIKEL & SKILL =====================
+  // ===================== PARTIKEL, POTION, PETI & SKILL =====================
   function spawnParticles(x, y, color, count = 8, speed = 135) {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -1124,23 +1289,69 @@
         size: 3 + Math.floor(Math.random() * 4),
       });
     }
-    if (state.particles.length > 95) state.particles.splice(0, state.particles.length - 95);
+    if (state.particles.length > 110) state.particles.splice(0, state.particles.length - 110);
   }
 
-  function damagePlayer(player, label, srcX, srcY) {
+  function openChest(ch) {
+    if (ch.opened) return;
+    ch.opened = true;
+    state.totalChestsOpened += 1;
+    queueSfx("chest");
+    spawnParticles(ch.x, ch.y - 6, "#ffe066", 14, 140);
+    spawnParticles(ch.x, ch.y - 6, "#ff4f87", 10, 120);
+
+    const offsets = [[0, 26], [26, 10], [-26, 10], [0, -24], [0, 0]];
+    let dropX = ch.x;
+    let dropY = ch.y + 18;
+    for (const [ox, oy] of offsets) {
+      if (!overlapsWall(ch.x + ox, ch.y + oy, 10)) {
+        dropX = ch.x + ox;
+        dropY = ch.y + oy;
+        break;
+      }
+    }
+    state.groundPotions.push({ x: dropX, y: dropY, age: 0 });
+    addFloatText(ch.x, ch.y - 26, "POTION +30%!", "#ffa8c5", 1.15);
+  }
+
+  function usePotion(player) {
+    if (state.status !== "playing") return;
+    if (player.potions <= 0) {
+      queueSfx("potion_empty");
+      addFloatText(player.x, player.y - 30, "POTION KOSONG!", "#ff9c9c", 0.75);
+      return;
+    }
+    if (player.hp >= player.maxHp) {
+      queueSfx("potion_empty");
+      addFloatText(player.x, player.y - 30, "HP PENUH!", "#ffe066", 0.75);
+      return;
+    }
+    const before = player.hp;
+    player.hp = Math.min(player.maxHp, player.hp + POTION_HEAL);
+    player.potions -= 1;
+    const gained = Math.round(player.hp - before);
+    spawnParticles(player.x, player.y, "#69db7c", 14, 140);
+    spawnParticles(player.x, player.y, "#ff4f87", 10, 120);
+    addFloatText(player.x, player.y - 34, `+${gained}% HP`, "#69db7c", 1.0);
+    queueSfx("potion");
+  }
+
+  function damagePlayer(player, label, amount, srcX, srcY) {
     if (player.inv > 0 || state.status !== "playing") return;
-    player.hp = Math.max(0, player.hp - 1);
-    player.inv = 1.25;
-    state.shake = Math.max(state.shake, 11);
+    const dmg = Math.max(1, Math.round(amount));
+    player.hp = Math.max(0, player.hp - dmg);
+    player.inv = 1.1;
+    state.shake = Math.max(state.shake, 10);
     const dx = player.x - srcX;
     const dy = player.y - srcY;
     const len = Math.hypot(dx, dy) || 1;
-    moveCircle(player, (dx / len) * 26, (dy / len) * 26, PLAYER_RADIUS);
-    spawnParticles(player.x, player.y, "#e03131", 12, 160);
+    moveCircle(player, (dx / len) * 24, (dy / len) * 24, PLAYER_RADIUS);
+    spawnParticles(player.x, player.y, "#e03131", 12, 155);
+    addFloatText(player.x, player.y - 32, `-${dmg}%`, "#ff6b6b", 0.8);
     queueSfx("hurt");
 
     if (player.hp <= 0) {
-      triggerGameOver(`${label} GUGUR! SATU MATI = KALAH BARENG!`);
+      triggerGameOver(`${label} GUGUR (0%)! SATU MATI = KALAH BARENG!`);
     }
   }
 
@@ -1152,65 +1363,74 @@
     if (role === "host") sendSnapshot();
   }
 
-  // Skill P1: STUN sekitar + kerucut lentera, 0 DAMAGE
+  // Skill P1 (NERFED): stun jarak dekat + kerucut pendek, 0 DMG, terhalang dinding
   function triggerP1Pulse() {
     if (state.status !== "playing" || state.p1.pulseCd > 0) return;
-    state.p1.pulseCd = STUN_COOLDOWN;
-    state.p1.pulseTimer = 0.44;
-    state.stunWaves.push({ x: state.p1.x, y: state.p1.y, life: 0.42, maxLife: 0.42 });
-    state.shake = Math.max(state.shake, 6);
+    const p1 = state.p1;
+    p1.pulseCd = STUN_COOLDOWN;
+    p1.pulseTimer = 0.36;
+    state.stunWaves.push({ x: p1.x, y: p1.y, angle: p1.angle, life: 0.34, maxLife: 0.34 });
+    state.shake = Math.max(state.shake, 5);
     queueSfx("pulse");
-    spawnParticles(state.p1.x, state.p1.y, "#ffd966", 12, 140);
-    spawnParticles(state.p1.x, state.p1.y, "#48d6eb", 8, 120);
+    spawnParticles(p1.x, p1.y, "#ffd966", 9, 110);
+    spawnParticles(p1.x, p1.y, "#48d6eb", 7, 95);
+
+    const canStun = (tx, ty) => {
+      const dx = tx - p1.x;
+      const dy = ty - p1.y;
+      const d = Math.hypot(dx, dy);
+      const inShortCircle = d <= STUN_RADIUS;
+      const inShortCone =
+        d <= STUN_CONE_DIST &&
+        Math.abs(normAngle(Math.atan2(dy, dx) - p1.angle)) <= STUN_CONE_HALF_ANGLE;
+      if (!inShortCircle && !inShortCone) return false;
+      return hasLineOfSight(p1.x, p1.y, tx, ty, true);
+    };
 
     for (const e of state.enemies) {
-      const dx = e.x - state.p1.x;
-      const dy = e.y - state.p1.y;
-      const d = Math.hypot(dx, dy);
-      const inCone = d <= FLASH_DIST + 16 && Math.abs(normAngle(Math.atan2(dy, dx) - state.p1.angle)) <= 0.65;
-      if (d <= 155 || inCone) {
-        e.stun = 2.3;
-        const len = d || 1;
-        moveCircle(e, (dx / len) * 16, (dy / len) * 16, e.r);
-        spawnParticles(e.x, e.y, "#ffe066", 6, 95);
-        addFloatText(e.x, e.y - 26, "STUN!", "#67e8f9", 0.7);
+      if (canStun(e.x, e.y)) {
+        const dx = e.x - p1.x;
+        const dy = e.y - p1.y;
+        const d = Math.hypot(dx, dy) || 1;
+        e.stun = STUN_ENEMY_DUR;
+        moveCircle(e, (dx / d) * 14, (dy / d) * 14, e.r);
+        spawnParticles(e.x, e.y, "#ffe066", 6, 90);
+        addFloatText(e.x, e.y - 26, "STUN!", "#67e8f9", 0.65);
       }
     }
 
-    // Bisa stun BOSS juga biar P2 nge-CRIT (tetap 0 damage dari P1)
-    if (state.boss) {
+    if (state.boss && canStun(state.boss.x, state.boss.y)) {
       const b = state.boss;
-      const dx = b.x - state.p1.x;
-      const dy = b.y - state.p1.y;
-      const d = Math.hypot(dx, dy);
-      const inCone = d <= FLASH_DIST + 16 && Math.abs(normAngle(Math.atan2(dy, dx) - state.p1.angle)) <= 0.65;
-      if (d <= 175 || inCone) {
-        b.stun = 2.0;
-        b.mode = "chase";
-        b.timer = 1.6;
-        spawnParticles(b.x, b.y, "#67e8f9", 14, 150);
-        addFloatText(b.x, b.y - 42, "BOSS STUN! SERANG!", "#67e8f9", 1.1);
-      }
+      b.stun = STUN_BOSS_DUR;
+      b.mode = "chase";
+      b.timer = 1.6;
+      spawnParticles(b.x, b.y, "#67e8f9", 12, 130);
+      addFloatText(b.x, b.y - 42, "BOSS STUN! CRIT!", "#67e8f9", 1.0);
     }
   }
 
-  // Skill P2: Tebasan Pedang Kesatria
+  // Skill P2: Tebasan Pedang (arah mengikuti analog berjalan!)
   function triggerP2Attack() {
     if (state.status !== "playing" || state.p2.atkCd > 0) return;
     const p2 = state.p2;
-    p2.atkCd = 0.34;
+    p2.atkCd = SWORD_CD;
     state.slashes.push({ x: p2.x, y: p2.y, angle: p2.angle, life: 0.2 });
     queueSfx("slash");
 
-    // Serang monster biasa
+    // Tebasan juga bisa membuka peti terdekat
+    for (const ch of state.chests) {
+      if (ch.opened) continue;
+      if (Math.hypot(ch.x - p2.x, ch.y - p2.y) <= 78) openChest(ch);
+    }
+
     for (let i = state.enemies.length - 1; i >= 0; i--) {
       const e = state.enemies[i];
       const dx = e.x - p2.x;
       const dy = e.y - p2.y;
       const d = Math.hypot(dx, dy);
-      if (d <= 92 + e.r) {
+      if (d <= SWORD_RANGE + e.r) {
         const angDiff = Math.abs(normAngle(Math.atan2(dy, dx) - p2.angle));
-        if (angDiff <= 1.2 || d < 36) {
+        if (angDiff <= SWORD_HALF_ARC || d < 36) {
           e.hp -= 1;
           e.hit = 0.14;
           const len = d || 1;
@@ -1229,15 +1449,14 @@
       }
     }
 
-    // Serang BOSS Raja Besi (CRIT 2 DMG kalau sedang di-stun P1!)
     if (state.boss) {
       const b = state.boss;
       const dx = b.x - p2.x;
       const dy = b.y - p2.y;
       const d = Math.hypot(dx, dy);
-      if (d <= 96 + b.r) {
+      if (d <= SWORD_RANGE + 8 + b.r) {
         const angDiff = Math.abs(normAngle(Math.atan2(dy, dx) - p2.angle));
-        if (angDiff <= 1.25 || d < 46) {
+        if (angDiff <= SWORD_HALF_ARC + 0.1 || d < 46) {
           const isCrit = b.stun > 0;
           const dmg = isCrit ? 2 : 1;
           b.hp = Math.max(0, b.hp - dmg);
@@ -1285,6 +1504,19 @@
     return { x, y, moving: l > 0.12 };
   }
 
+  function findSafeSpotNear(x, y, radius) {
+    for (let ring = 0; ring <= 4; ring++) {
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI * 2 * i) / 8;
+        const d = ring * 38;
+        const tx = Math.max(TILE * 2, Math.min(W - TILE * 2, x + Math.cos(a) * d));
+        const ty = Math.max(TILE * 2, Math.min(H - TILE * 2, y + Math.sin(a) * d));
+        if (!overlapsWall(tx, ty, radius)) return { x: tx, y: ty };
+      }
+    }
+    return { x, y };
+  }
+
   function updateBoss(dt) {
     const b = state.boss;
     if (!b) return;
@@ -1298,8 +1530,8 @@
 
     if (b.stun > 0) {
       b.stun = Math.max(0, b.stun - dt);
-      if (Math.hypot(b.x - p1.x, b.y - p1.y) < b.r + PLAYER_RADIUS - 6) damagePlayer(p1, "P1", b.x, b.y);
-      if (Math.hypot(b.x - p2.x, b.y - p2.y) < b.r + PLAYER_RADIUS - 6) damagePlayer(p2, "P2", b.x, b.y);
+      if (Math.hypot(b.x - p1.x, b.y - p1.y) < b.r + PLAYER_RADIUS - 6) damagePlayer(p1, "P1", 20, b.x, b.y);
+      if (Math.hypot(b.x - p2.x, b.y - p2.y) < b.r + PLAYER_RADIUS - 6) damagePlayer(p2, "P2", 20, b.x, b.y);
       return;
     }
 
@@ -1307,19 +1539,18 @@
     if (b.mode === "chase") {
       const ang = Math.atan2(target.y - b.y, target.x - b.x);
       b.dir = ang;
-      const spd = b.phase === 2 ? 95 : 72;
+      const spd = b.phase === 2 ? 102 : 78;
       moveCircle(b, Math.cos(ang) * spd * dt, Math.sin(ang) * spd * dt, b.r);
 
       if (b.timer <= 0) {
         b.attackCount += 1;
-        if (b.attackCount % 3 === 0 && state.enemies.length < 3) {
-          // Summon minion di sisi arena
-          const flankX = Math.random() < 0.5 ? TILE * 3.5 : W - TILE * 3.5;
-          const flankY = TILE * 3.5 + Math.random() * TILE * 5;
-          state.enemies.push(createEnemyObj(b.phase === 2 ? "bat" : "slime", flankX, flankY));
-          state.enemies.push(createEnemyObj("bat", W - flankX, flankY));
-          spawnParticles(flankX, flankY, "#9c5bff", 14, 150);
-          spawnParticles(W - flankX, flankY, "#9c5bff", 14, 150);
+        if (b.attackCount % 3 === 0 && state.enemies.length < 4) {
+          const s1 = findSafeSpotNear(b.x - 140, b.y + 40, 16);
+          const s2 = findSafeSpotNear(b.x + 140, b.y + 40, 16);
+          state.enemies.push(createEnemyObj(b.phase === 2 ? "bat" : "slime", s1.x, s1.y));
+          state.enemies.push(createEnemyObj("bat", s2.x, s2.y));
+          spawnParticles(s1.x, s1.y, "#9c5bff", 14, 150);
+          spawnParticles(s2.x, s2.y, "#9c5bff", 14, 150);
           addFloatText(b.x, b.y - 44, "PANGGIL PASUKAN!", "#c59aff", 1.1);
           queueSfx("boss_roar");
           b.timer = b.phase === 2 ? 1.8 : 2.3;
@@ -1340,8 +1571,8 @@
     } else if (b.mode === "telegraph") {
       if (b.timer <= 0) {
         b.mode = "dash";
-        b.timer = 0.42;
-        const speed = b.phase === 2 ? 465 : 410;
+        b.timer = 0.44;
+        const speed = b.phase === 2 ? 470 : 415;
         b.dashVx = Math.cos(b.dir) * speed;
         b.dashVy = Math.sin(b.dir) * speed;
         queueSfx("boss_dash");
@@ -1360,9 +1591,8 @@
     } else if (b.mode === "shoot_windup") {
       if (b.timer <= 0) {
         const count = b.phase === 2 ? 8 : 5;
-        const spd = b.phase === 2 ? 240 : 198;
+        const spd = b.phase === 2 ? 245 : 204;
         if (b.phase === 2) {
-          // Cincin bola api
           for (let i = 0; i < count; i++) {
             const a = b.dir + (Math.PI * 2 * i) / count;
             state.bossProjectiles.push({
@@ -1371,11 +1601,10 @@
               vx: Math.cos(a) * spd,
               vy: Math.sin(a) * spd,
               r: 9,
-              life: 3.4,
+              life: 3.8,
             });
           }
         } else {
-          // Kipas bola api ke arah target
           const spread = 0.28;
           for (let i = 0; i < count; i++) {
             const a = b.dir + (i - (count - 1) / 2) * spread;
@@ -1385,7 +1614,7 @@
               vx: Math.cos(a) * spd,
               vy: Math.sin(a) * spd,
               r: 9,
-              life: 3.4,
+              life: 3.8,
             });
           }
         }
@@ -1400,8 +1629,9 @@
       }
     }
 
-    if (Math.hypot(b.x - p1.x, b.y - p1.y) < b.r + PLAYER_RADIUS - 3) damagePlayer(p1, "P1", b.x, b.y);
-    if (Math.hypot(b.x - p2.x, b.y - p2.y) < b.r + PLAYER_RADIUS - 3) damagePlayer(p2, "P2", b.x, b.y);
+    const contactDmg = b.mode === "dash" ? 28 : 22;
+    if (Math.hypot(b.x - p1.x, b.y - p1.y) < b.r + PLAYER_RADIUS - 3) damagePlayer(p1, "P1", contactDmg, b.x, b.y);
+    if (Math.hypot(b.x - p2.x, b.y - p2.y) < b.r + PLAYER_RADIUS - 3) damagePlayer(p2, "P2", contactDmg, b.x, b.y);
   }
 
   function updateSimulation(dt) {
@@ -1450,20 +1680,15 @@
     state.spikePhase = (state.spikePhase + dt) % 4.0;
     const spikesActive = state.spikePhase >= 3.0;
 
-    // Input P1
+    // Input P1 (arah lentera menyatu dengan arah analog/jalan)
     const p1 = state.p1;
     p1.inv = Math.max(0, p1.inv - dt);
     p1.pulseCd = Math.max(0, p1.pulseCd - dt);
     p1.pulseTimer = Math.max(0, p1.pulseTimer - dt);
 
-    const p1JoyX =
-      role === "host" || (role === "local" && (localDualPad || localActiveHero === "p1"))
-        ? moveJoy.x
-        : 0;
-    const p1JoyY =
-      role === "host" || (role === "local" && (localDualPad || localActiveHero === "p1"))
-        ? moveJoy.y
-        : 0;
+    const p1UsesMoveJoy = role === "host" || (role === "local" && (localDualPad || localActiveHero === "p1"));
+    const p1JoyX = p1UsesMoveJoy ? moveJoy.x : 0;
+    const p1JoyY = p1UsesMoveJoy ? moveJoy.y : 0;
 
     const p1Up = keys.has("KeyW") || (role === "host" && keys.has("ArrowUp"));
     const p1Down = keys.has("KeyS") || (role === "host" && keys.has("ArrowDown"));
@@ -1474,26 +1699,19 @@
     p1.moving = a1.moving;
     if (a1.moving) {
       moveCircle(p1, a1.x * PLAYER_SPEED * dt, a1.y * PLAYER_SPEED * dt, PLAYER_RADIUS);
+      p1.angle = Math.atan2(a1.y, a1.x);
       p1.walkAnim += dt * 11;
     }
 
-    if ((role === "host" || (role === "local" && !localDualPad && localActiveHero === "p1")) && aimJoy.active) {
-      p1.angle = Math.atan2(aimJoy.y, aimJoy.x);
-    } else if (mouse.active && !showTouchControls) {
-      p1.angle = Math.atan2(mouse.y - p1.y, mouse.x - p1.x);
-    } else if (a1.moving) {
-      p1.angle = Math.atan2(a1.y, a1.x);
-    }
-
-    // Input P2
+    // Input P2 (arah pedang menyatu dengan arah analog/jalan)
     const p2 = state.p2;
     p2.inv = Math.max(0, p2.inv - dt);
     p2.atkCd = Math.max(0, p2.atkCd - dt);
 
     let a2;
     if (role === "local") {
-      const p2Jx = localDualPad ? aimJoy.x : localActiveHero === "p2" ? moveJoy.x : 0;
-      const p2Jy = localDualPad ? aimJoy.y : localActiveHero === "p2" ? moveJoy.y : 0;
+      const p2Jx = localDualPad ? p2MoveJoy.x : localActiveHero === "p2" ? moveJoy.x : 0;
+      const p2Jy = localDualPad ? p2MoveJoy.y : localActiveHero === "p2" ? moveJoy.y : 0;
       a2 = combineInput(
         keys.has("ArrowUp"),
         keys.has("ArrowDown"),
@@ -1502,11 +1720,6 @@
         p2Jx,
         p2Jy
       );
-      if (!localDualPad && localActiveHero === "p2" && aimJoy.active) {
-        p2.angle = Math.atan2(aimJoy.y, aimJoy.x);
-      } else if (a2.moving) {
-        p2.angle = Math.atan2(a2.y, a2.x);
-      }
     } else {
       a2 = combineInput(
         remoteP2Input.up,
@@ -1516,19 +1729,19 @@
         remoteP2Input.mx,
         remoteP2Input.my
       );
-      if (remoteP2Input.aimAngle !== null && Number.isFinite(remoteP2Input.aimAngle)) {
-        p2.angle = remoteP2Input.aimAngle;
-      } else if (a2.moving) {
-        p2.angle = Math.atan2(a2.y, a2.x);
-      }
       if (remoteP2Input.attack) {
         triggerP2Attack();
         remoteP2Input.attack = false;
+      }
+      if (remoteP2Input.usePotion) {
+        usePotion(p2);
+        remoteP2Input.usePotion = false;
       }
     }
     p2.moving = a2.moving;
     if (a2.moving) {
       moveCircle(p2, a2.x * PLAYER_SPEED * dt, a2.y * PLAYER_SPEED * dt, PLAYER_RADIUS);
+      p2.angle = Math.atan2(a2.y, a2.x);
       p2.walkAnim += dt * 11;
     }
 
@@ -1541,7 +1754,7 @@
       triggerGameOver("KABEL SIHIR PUTUS! TERLALU JAUH!");
       return;
     } else if (tetherDist >= TETHER_DANGER) {
-      state.tension = Math.min(1, state.tension + dt * 0.92);
+      state.tension = Math.min(1, state.tension + dt * 0.9);
       warnBeepCd -= dt;
       if (warnBeepCd <= 0) {
         warnBeepCd = 0.28;
@@ -1565,15 +1778,43 @@
       state.tension = Math.max(0, state.tension - dt * 0.78);
     }
 
-    // Duri besi
-    if (spikesActive) {
-      for (const sp of spikes) {
-        if (Math.hypot(p1.x - sp.x, p1.y - sp.y) < 22) damagePlayer(p1, "P1", sp.x, sp.y);
-        if (Math.hypot(p2.x - sp.x, p2.y - sp.y) < 22) damagePlayer(p2, "P2", sp.x, sp.y);
+    // Buka peti otomatis saat salah satu pemain mendekat
+    for (const ch of state.chests) {
+      if (ch.opened) continue;
+      if (Math.hypot(p1.x - ch.x, p1.y - ch.y) < 42 || Math.hypot(p2.x - ch.x, p2.y - ch.y) < 42) {
+        openChest(ch);
       }
     }
 
-    // Ambil Kunci Emas (kalau sudah muncul)
+    // Ambil potion yang keluar dari peti
+    for (let i = state.groundPotions.length - 1; i >= 0; i--) {
+      const gp = state.groundPotions[i];
+      gp.age += dt;
+      if (gp.age < 0.35) continue;
+      const d1 = Math.hypot(p1.x - gp.x, p1.y - gp.y);
+      const d2 = Math.hypot(p2.x - gp.x, p2.y - gp.y);
+      let picker = null;
+      if (d1 < 34 && d1 <= d2 && p1.potions < MAX_POTIONS) picker = p1;
+      else if (d2 < 34 && p2.potions < MAX_POTIONS) picker = p2;
+      else if (d1 < 34 && p1.potions < MAX_POTIONS) picker = p1;
+      if (picker) {
+        picker.potions += 1;
+        spawnParticles(gp.x, gp.y, "#ff4f87", 12, 130);
+        addFloatText(gp.x, gp.y - 22, "+1 POTION", "#ffa8c5", 0.9);
+        queueSfx("pickup_potion");
+        state.groundPotions.splice(i, 1);
+      }
+    }
+
+    // Duri besi
+    if (spikesActive) {
+      for (const sp of spikes) {
+        if (Math.hypot(p1.x - sp.x, p1.y - sp.y) < 22) damagePlayer(p1, "P1", 16, sp.x, sp.y);
+        if (Math.hypot(p2.x - sp.x, p2.y - sp.y) < 22) damagePlayer(p2, "P2", 16, sp.x, sp.y);
+      }
+    }
+
+    // Ambil Kunci Emas
     const keyActive = state.stage < BOSS_STAGE_INDEX || state.bossDefeated;
     if (keyActive && !state.hasKey && state.keyPos.x >= 0) {
       const k = state.keyPos;
@@ -1612,20 +1853,19 @@
         continue;
       }
       if (Math.hypot(pr.x - p1.x, pr.y - p1.y) < pr.r + PLAYER_RADIUS - 2) {
-        damagePlayer(p1, "P1", pr.x, pr.y);
+        damagePlayer(p1, "P1", 18, pr.x, pr.y);
         state.bossProjectiles.splice(i, 1);
         continue;
       }
       if (Math.hypot(pr.x - p2.x, pr.y - p2.y) < pr.r + PLAYER_RADIUS - 2) {
-        damagePlayer(p2, "P2", pr.x, pr.y);
+        damagePlayer(p2, "P2", 18, pr.x, pr.y);
         state.bossProjectiles.splice(i, 1);
       }
     }
 
-    // Update Boss
     if (state.boss) updateBoss(dt);
 
-    // Update AI Monster biasa
+    // AI Monster biasa
     for (const e of state.enemies) {
       e.hit = Math.max(0, e.hit - dt);
       if (e.stun > 0) {
@@ -1637,7 +1877,7 @@
       const d2 = Math.hypot(p2.x - e.x, p2.y - e.y);
       const target = d1 <= d2 ? p1 : p2;
       const dist = Math.min(d1, d2);
-      const aggro = e.type === "bat" ? 360 : e.type === "goblin" ? 305 : 265;
+      const aggro = e.type === "bat" ? 375 : e.type === "goblin" ? 320 : 275;
       const lit = isLitByP1(e.x, e.y);
 
       if (dist < aggro || lit) {
@@ -1654,8 +1894,8 @@
         moveCircle(e, Math.cos(e.dir) * e.speed * 0.35 * dt, Math.sin(e.dir) * e.speed * 0.35 * dt, e.r);
       }
 
-      if (Math.hypot(e.x - p1.x, e.y - p1.y) < e.r + PLAYER_RADIUS - 2) damagePlayer(p1, "P1", e.x, e.y);
-      if (Math.hypot(e.x - p2.x, e.y - p2.y) < e.r + PLAYER_RADIUS - 2) damagePlayer(p2, "P2", e.x, e.y);
+      if (Math.hypot(e.x - p1.x, e.y - p1.y) < e.r + PLAYER_RADIUS - 2) damagePlayer(p1, "P1", e.dmg || 15, e.x, e.y);
+      if (Math.hypot(e.x - p2.x, e.y - p2.y) < e.r + PLAYER_RADIUS - 2) damagePlayer(p2, "P2", e.dmg || 15, e.x, e.y);
     }
   }
 
@@ -1665,8 +1905,14 @@
     const spikeOut = state.spikePhase >= 3.0;
     const isBossFloor = state.stage === BOSS_STAGE_INDEX;
 
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
+    // Cull tile di luar viewport kamera biar enteng di HP
+    const cStart = Math.max(0, Math.floor(camX / TILE) - 1);
+    const cEnd = Math.min(COLS - 1, Math.ceil((camX + VIEW_W) / TILE) + 1);
+    const rStart = Math.max(0, Math.floor(camY / TILE) - 1);
+    const rEnd = Math.min(ROWS - 1, Math.ceil((camY + VIEW_H) / TILE) + 1);
+
+    for (let r = rStart; r <= rEnd; r++) {
+      for (let c = cStart; c <= cEnd; c++) {
         const x = c * TILE;
         const y = r * TILE;
         const t = grid[r][c];
@@ -1718,14 +1964,13 @@
             ctx.fillRect(x + 22, y + 20, 4, 5);
           }
         } else {
-          // Lantai batu flagship (karpet maroon di tengah ruang Boss)
-          const bossCarpet = isBossFloor && (c === 11 || c === 12 || c === 13) && r >= 2 && r <= 12;
+          const bossCarpet = isBossFloor && c >= 19 && c <= 22 && r >= 2 && r <= 23;
           if (bossCarpet) {
-            ctx.fillStyle = c === 12 ? "#6e131a" : "#540c12";
+            ctx.fillStyle = c === 20 || c === 21 ? "#6e131a" : "#540c12";
             ctx.fillRect(x, y, TILE, TILE);
             ctx.fillStyle = "#c99738";
-            if (c === 11) ctx.fillRect(x + 2, y, 3, TILE);
-            if (c === 13) ctx.fillRect(x + TILE - 5, y, 3, TILE);
+            if (c === 19) ctx.fillRect(x + 2, y, 3, TILE);
+            if (c === 22) ctx.fillRect(x + TILE - 5, y, 3, TILE);
           } else {
             ctx.fillStyle = (r + c) % 2 === 0 ? "#2d262c" : "#262026";
             ctx.fillRect(x, y, TILE, TILE);
@@ -1753,8 +1998,8 @@
       }
     }
 
-    // Panji Maroon Medieval
     for (const bn of banners) {
+      if (bn.x < camX - 40 || bn.x > camX + VIEW_W + 40 || bn.y < camY - 50 || bn.y > camY + VIEW_H + 50) continue;
       const x = bn.x - 10;
       const y = bn.y - 8;
       ctx.fillStyle = "#d4a346";
@@ -1771,8 +2016,8 @@
       ctx.fillRect(x + 5, y + 14, 10, 3);
     }
 
-    // Tong kayu
     for (const br of barrels) {
+      if (br.x < camX - 40 || br.x > camX + VIEW_W + 40 || br.y < camY - 40 || br.y > camY + VIEW_H + 40) continue;
       const x = br.c * TILE;
       const y = br.r * TILE;
       ctx.fillStyle = "rgba(0,0,0,0.45)";
@@ -1793,8 +2038,8 @@
       ctx.fillRect(x + 29, y + 29, 3, 4);
     }
 
-    // Duri besi
     for (const sp of spikes) {
+      if (sp.x < camX - 40 || sp.x > camX + VIEW_W + 40 || sp.y < camY - 40 || sp.y > camY + VIEW_H + 40) continue;
       const sx = sp.c * TILE;
       const sy = sp.r * TILE;
       ctx.fillStyle = "#151116";
@@ -1831,9 +2076,9 @@
       }
     }
 
-    // Obor Dinding
     const fl = Math.sin(performance.now() * 0.013);
     for (const t of torches) {
+      if (t.x < camX - 40 || t.x > camX + VIEW_W + 40 || t.y < camY - 40 || t.y > camY + VIEW_H + 40) continue;
       ctx.fillStyle = "#3d3336";
       ctx.fillRect(t.x - 5, t.y - 2, 10, 14);
       ctx.fillStyle = "#6e4522";
@@ -1842,6 +2087,71 @@
       ctx.fillRect(t.x - 6, t.y - 14 + fl * 1.5, 12, 12);
       ctx.fillStyle = "#ffd966";
       ctx.fillRect(t.x - 3, t.y - 11 + fl * 1.5, 6, 7);
+    }
+  }
+
+  function drawChests() {
+    const glow = 0.22 + 0.08 * Math.sin(performance.now() * 0.005);
+    for (const ch of state.chests) {
+      const x = Math.round(ch.x);
+      const y = Math.round(ch.y);
+      ctx.fillStyle = "rgba(0,0,0,0.48)";
+      ctx.beginPath();
+      ctx.ellipse(x, y + 14, 18, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (!ch.opened) {
+        ctx.fillStyle = `rgba(255, 200, 80, ${glow})`;
+        ctx.beginPath();
+        ctx.arc(x, y + 2, 24, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#1d120b";
+        ctx.fillRect(x - 16, y - 12, 32, 26);
+        ctx.fillStyle = "#7c4720";
+        ctx.fillRect(x - 14, y - 10, 28, 22);
+        ctx.fillStyle = "#a35f2c";
+        ctx.fillRect(x - 14, y - 10, 28, 8);
+        ctx.fillStyle = "#d4a346";
+        ctx.fillRect(x - 14, y - 2, 28, 3);
+        ctx.fillRect(x - 11, y - 10, 3, 22);
+        ctx.fillRect(x + 8, y - 10, 3, 22);
+        ctx.fillStyle = "#ffe066";
+        ctx.fillRect(x - 4, y - 3, 8, 8);
+        ctx.fillStyle = "#2b1c08";
+        ctx.fillRect(x - 1, y, 2, 3);
+      } else {
+        ctx.fillStyle = "#1d120b";
+        ctx.fillRect(x - 16, y - 2, 32, 16);
+        ctx.fillStyle = "#5c3417";
+        ctx.fillRect(x - 14, y, 28, 12);
+        ctx.fillStyle = "#140c0a";
+        ctx.fillRect(x - 12, y - 1, 24, 7);
+        ctx.fillStyle = "#1d120b";
+        ctx.fillRect(x - 16, y - 16, 32, 13);
+        ctx.fillStyle = "#7c4720";
+        ctx.fillRect(x - 14, y - 14, 28, 9);
+        ctx.fillStyle = "#d4a346";
+        ctx.fillRect(x - 14, y - 10, 28, 2);
+      }
+    }
+  }
+
+  function drawGroundPotions() {
+    const t = performance.now() * 0.006;
+    for (const gp of state.groundPotions) {
+      const bob = Math.sin(t + gp.x * 0.05) * 3.5;
+      ctx.fillStyle = "rgba(0,0,0,0.42)";
+      ctx.beginPath();
+      ctx.ellipse(gp.x, gp.y + 12, 10, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(255, 79, 135, 0.28)";
+      ctx.beginPath();
+      ctx.arc(gp.x, gp.y - 2 + bob, 16, 0, Math.PI * 2);
+      ctx.fill();
+
+      drawPixelMatrix(SPRITE_POTION, PAL_POTION, gp.x, gp.y - 2 + bob, 2.2, false, false);
     }
   }
 
@@ -1938,7 +2248,6 @@
     const flip = Math.cos(b.dir) < 0;
     const bob = b.stun > 0 ? 0 : Math.sin(performance.now() * 0.006) * 3;
 
-    // Aura murka fase 2
     if (b.phase === 2) {
       ctx.fillStyle = `rgba(224, 49, 49, ${0.18 + 0.1 * Math.sin(performance.now() * 0.015)})`;
       ctx.beginPath();
@@ -1946,7 +2255,6 @@
       ctx.fill();
     }
 
-    // Garis peringatan dash / shoot
     if (b.mode === "telegraph") {
       ctx.save();
       ctx.strokeStyle = Math.floor(performance.now() / 65) % 2 === 0 ? "#ff2a3c" : "#ffe066";
@@ -1954,21 +2262,18 @@
       ctx.setLineDash([12, 8]);
       ctx.beginPath();
       ctx.moveTo(b.x, b.y);
-      ctx.lineTo(b.x + Math.cos(b.dir) * 200, b.y + Math.sin(b.dir) * 200);
+      ctx.lineTo(b.x + Math.cos(b.dir) * 220, b.y + Math.sin(b.dir) * 220);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Bayangan boss
     ctx.fillStyle = "rgba(0,0,0,0.58)";
     ctx.beginPath();
     ctx.ellipse(b.x, b.y + 30, 30, 11, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Sprite Boss Raja Besi (scale 4)
     drawPixelMatrix(SPRITE_BOSS, PAL_BOSS, b.x, b.y - 4 + bob, 4, flip, flash);
 
-    // Pedang raksasa besi di tangan Boss
     const sx1 = b.x + (flip ? -24 : 24);
     const sy1 = b.y + 4 + bob;
     const sx2 = b.x + Math.cos(b.dir) * 44;
@@ -2012,7 +2317,7 @@
   function drawLantern(x, y, angle, pulsing) {
     const lx = x + Math.cos(angle) * 20;
     const ly = y + Math.sin(angle) * 16;
-    const glowR = pulsing ? 24 : 15;
+    const glowR = pulsing ? 22 : 15;
     ctx.fillStyle = pulsing ? "rgba(103, 232, 249, 0.45)" : "rgba(255, 217, 102, 0.38)";
     ctx.beginPath();
     ctx.arc(lx, ly, glowR, 0, Math.PI * 2);
@@ -2055,8 +2360,8 @@
       drawPixelMatrix(SPRITE_P2, PAL_P2, p.x, p.y - 4 - bob, 3, flipX, false);
       const sx1 = p.x + Math.cos(p.angle) * 11;
       const sy1 = p.y - bob + Math.sin(p.angle) * 11;
-      const sx2 = p.x + Math.cos(p.angle) * 30;
-      const sy2 = p.y - bob + Math.sin(p.angle) * 30;
+      const sx2 = p.x + Math.cos(p.angle) * 32;
+      const sy2 = p.y - bob + Math.sin(p.angle) * 32;
       ctx.strokeStyle = "#e8f1f8";
       ctx.lineWidth = 5;
       ctx.beginPath();
@@ -2067,7 +2372,6 @@
       ctx.fillRect(sx1 - 4, sy1 - 4, 8, 8);
     }
 
-    // Tag biasa untuk teman (karakter sendiri dapat kursor besar di atas gelap!)
     const viewer = getViewerRole();
     const isMe = (viewer === "p1" && isP1) || (viewer === "p2" && !isP1);
     if (!isMe) {
@@ -2088,25 +2392,29 @@
       ctx.strokeStyle = `rgba(255, 240, 190, ${a})`;
       ctx.lineWidth = 10 * a;
       ctx.beginPath();
-      ctx.arc(0, 0, 56 + (1 - a) * 20, s.angle - 1.05, s.angle + 1.05);
+      ctx.arc(0, 0, 52 + (1 - a) * 20, s.angle - 1.0, s.angle + 1.0);
       ctx.stroke();
       ctx.restore();
     }
 
+    // Visual gelombang stun disesuaikan akurat dengan radius hasil nerf
     for (const w of state.stunWaves) {
       const prog = 1 - w.life / w.maxLife;
-      const r = 28 + prog * 145;
+      const r = 20 + prog * (STUN_RADIUS - 20);
       ctx.save();
       ctx.strokeStyle = `rgba(103, 232, 249, ${1 - prog})`;
-      ctx.lineWidth = 6 * (1 - prog) + 2;
+      ctx.lineWidth = 5 * (1 - prog) + 1.5;
       ctx.beginPath();
       ctx.arc(w.x, w.y, r, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = `rgba(255, 224, 102, ${(1 - prog) * 0.9})`;
-      ctx.lineWidth = 3;
+
+      const cr = 26 + prog * (STUN_CONE_DIST - 26);
+      ctx.fillStyle = `rgba(255, 224, 102, ${(1 - prog) * 0.26})`;
       ctx.beginPath();
-      ctx.arc(w.x, w.y, r * 0.78, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.moveTo(w.x, w.y);
+      ctx.arc(w.x, w.y, cr, w.angle - STUN_CONE_HALF_ANGLE, w.angle + STUN_CONE_HALF_ANGLE);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
     }
   }
@@ -2148,88 +2456,108 @@
     ctx.restore();
   }
 
-  // Pencahayaan ASIMETRIS: P1 terang (penuntun), P2 gelap pekat (cuma lihat yg disenterin P1!)
+  // Pencahayaan asimetris (selaras piksel dengan Math.round(camX/camY))
   function drawDarknessAndLighting() {
     const viewer = getViewerRole();
     const isP1View = viewer === "p1";
+    const rCamX = Math.round(camX);
+    const rCamY = Math.round(camY);
+
+    const p1sx = state.p1.x - rCamX;
+    const p1sy = state.p1.y - rCamY;
+    const p2sx = state.p2.x - rCamX;
+    const p2sy = state.p2.y - rCamY;
 
     lctx.globalCompositeOperation = "source-over";
-    lctx.clearRect(0, 0, W, H);
-    // P1: 0.34 (lumayan terang, peta terbaca jelas buat nuntun!)
-    // P2: 0.965 (gelap gulita, wajib ngikutin sorotan senter P1!)
+    lctx.clearRect(0, 0, VIEW_W, VIEW_H);
     lctx.fillStyle = isP1View ? "rgba(10, 7, 13, 0.34)" : "rgba(2, 2, 6, 0.965)";
-    lctx.fillRect(0, 0, W, H);
+    lctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
     lctx.globalCompositeOperation = "destination-out";
 
-    // Halo sekitar P1
-    const p1Halo = isP1View ? 225 : 74;
-    const g1 = lctx.createRadialGradient(state.p1.x, state.p1.y, 20, state.p1.x, state.p1.y, p1Halo);
+    const p1Halo = isP1View ? 235 : 74;
+    const g1 = lctx.createRadialGradient(p1sx, p1sy, 20, p1sx, p1sy, p1Halo);
     g1.addColorStop(0, "rgba(0,0,0,1)");
     g1.addColorStop(1, "rgba(0,0,0,0)");
     lctx.fillStyle = g1;
     lctx.beginPath();
-    lctx.arc(state.p1.x, state.p1.y, p1Halo, 0, Math.PI * 2);
+    lctx.arc(p1sx, p1sy, p1Halo, 0, Math.PI * 2);
     lctx.fill();
 
-    // Halo sekitar P2 (di layar P2 super kecil cuma buat lihat badan sendiri!)
-    const p2Halo = isP1View ? 112 : 48;
-    const g2 = lctx.createRadialGradient(state.p2.x, state.p2.y, 12, state.p2.x, state.p2.y, p2Halo);
+    const p2Halo = isP1View ? 116 : 48;
+    const g2 = lctx.createRadialGradient(p2sx, p2sy, 12, p2sx, p2sy, p2Halo);
     g2.addColorStop(0, "rgba(0,0,0,0.95)");
     g2.addColorStop(1, "rgba(0,0,0,0)");
     lctx.fillStyle = g2;
     lctx.beginPath();
-    lctx.arc(state.p2.x, state.p2.y, p2Halo, 0, Math.PI * 2);
+    lctx.arc(p2sx, p2sy, p2Halo, 0, Math.PI * 2);
     lctx.fill();
 
-    // Obor, kunci & gerbang cuma bersinar jelas di layar P1!
     if (isP1View) {
       for (const t of torches) {
-        const gt = lctx.createRadialGradient(t.x, t.y, 18, t.x, t.y, 140);
+        const tsx = t.x - rCamX;
+        const tsy = t.y - rCamY;
+        if (tsx < -150 || tsx > VIEW_W + 150 || tsy < -150 || tsy > VIEW_H + 150) continue;
+        const gt = lctx.createRadialGradient(tsx, tsy, 18, tsx, tsy, 145);
         gt.addColorStop(0, "rgba(0,0,0,0.92)");
         gt.addColorStop(1, "rgba(0,0,0,0)");
         lctx.fillStyle = gt;
         lctx.beginPath();
-        lctx.arc(t.x, t.y, 140, 0, Math.PI * 2);
+        lctx.arc(tsx, tsy, 145, 0, Math.PI * 2);
+        lctx.fill();
+      }
+
+      for (const ch of state.chests) {
+        if (ch.opened) continue;
+        const csx = ch.x - rCamX;
+        const csy = ch.y - rCamY;
+        if (csx < -100 || csx > VIEW_W + 100 || csy < -100 || csy > VIEW_H + 100) continue;
+        const gc = lctx.createRadialGradient(csx, csy, 12, csx, csy, 90);
+        gc.addColorStop(0, "rgba(0,0,0,0.85)");
+        gc.addColorStop(1, "rgba(0,0,0,0)");
+        lctx.fillStyle = gc;
+        lctx.beginPath();
+        lctx.arc(csx, csy, 90, 0, Math.PI * 2);
         lctx.fill();
       }
 
       const showObj = state.hasKey
-        ? { x: state.exitPos.x, y: state.exitPos.y + 26, r: 150 }
+        ? { x: state.exitPos.x, y: state.exitPos.y + 26, r: 155 }
         : state.boss
-        ? { x: state.boss.x, y: state.boss.y, r: 120 }
+        ? { x: state.boss.x, y: state.boss.y, r: 130 }
         : state.keyPos.x >= 0
-        ? { x: state.keyPos.x, y: state.keyPos.y, r: 135 }
+        ? { x: state.keyPos.x, y: state.keyPos.y, r: 140 }
         : null;
 
       if (showObj) {
-        const go = lctx.createRadialGradient(showObj.x, showObj.y, 16, showObj.x, showObj.y, showObj.r);
+        const osx = showObj.x - rCamX;
+        const osy = showObj.y - rCamY;
+        const go = lctx.createRadialGradient(osx, osy, 16, osx, osy, showObj.r);
         go.addColorStop(0, "rgba(0,0,0,0.95)");
         go.addColorStop(1, "rgba(0,0,0,0)");
         lctx.fillStyle = go;
         lctx.beginPath();
-        lctx.arc(showObj.x, showObj.y, showObj.r, 0, Math.PI * 2);
+        lctx.arc(osx, osy, showObj.r, 0, Math.PI * 2);
         lctx.fill();
       }
     }
 
-    // Kerucut senter raycast P1 (utama buat menerangi layar P2!)
-    const boost = state.p1.pulseTimer > 0 ? 1.28 : 1;
-    const rays = 46;
+    const boost = state.p1.pulseTimer > 0 ? 1.12 : 1;
+    const rays = 44;
     const startA = state.p1.angle - FLASH_HALF_ANGLE * boost;
     const endA = state.p1.angle + FLASH_HALF_ANGLE * boost;
-    const maxD = FLASH_DIST * (state.p1.pulseTimer > 0 ? 1.18 : 1);
+    const maxD = FLASH_DIST;
 
     lctx.beginPath();
-    lctx.moveTo(state.p1.x, state.p1.y);
+    lctx.moveTo(p1sx, p1sy);
     for (let i = 0; i <= rays; i++) {
       const a = startA + ((endA - startA) * i) / rays;
       const hit = castLightRay(state.p1.x, state.p1.y, a, maxD);
-      lctx.lineTo(hit.x, hit.y);
+      lctx.lineTo(hit.x - rCamX, hit.y - rCamY);
     }
     lctx.closePath();
 
-    const coneGrad = lctx.createRadialGradient(state.p1.x, state.p1.y, 20, state.p1.x, state.p1.y, maxD);
+    const coneGrad = lctx.createRadialGradient(p1sx, p1sy, 20, p1sx, p1sy, maxD);
     coneGrad.addColorStop(0, "rgba(0,0,0,1)");
     coneGrad.addColorStop(0.86, "rgba(0,0,0,0.94)");
     coneGrad.addColorStop(1, "rgba(0,0,0,0)");
@@ -2238,24 +2566,22 @@
 
     ctx.drawImage(lightCanvas, 0, 0);
 
-    // Semburat hangat lentera P1
     ctx.save();
-    const warm = ctx.createRadialGradient(state.p1.x, state.p1.y, 16, state.p1.x, state.p1.y, 195);
+    const warm = ctx.createRadialGradient(p1sx, p1sy, 16, p1sx, p1sy, 195);
     warm.addColorStop(0, isP1View ? "rgba(255, 205, 95, 0.14)" : "rgba(255, 200, 90, 0.18)");
     warm.addColorStop(1, "rgba(255, 160, 40, 0)");
     ctx.fillStyle = warm;
     ctx.beginPath();
-    ctx.arc(state.p1.x, state.p1.y, 195, 0, Math.PI * 2);
+    ctx.arc(p1sx, p1sy, 195, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
-  // Sedikit kilau bara bola api Boss di kegelapan P2 biar tetap fair buat dihindari
   function drawBossHintsOverDark() {
     if (getViewerRole() !== "p2") return;
     for (const pr of state.bossProjectiles) {
       if (isLitByP1(pr.x, pr.y)) continue;
-      if (Math.hypot(pr.x - state.p2.x, pr.y - state.p2.y) < 165) {
+      if (Math.hypot(pr.x - state.p2.x, pr.y - state.p2.y) < 175) {
         ctx.fillStyle = "rgba(255, 70, 40, 0.52)";
         ctx.beginPath();
         ctx.arc(pr.x, pr.y, 6, 0, Math.PI * 2);
@@ -2269,7 +2595,6 @@
     }
   }
 
-  // Kompas penunjuk arah khusus P1 (nuntun ke Kunci / Gerbang / Boss)
   function drawCompassForP1() {
     if (getViewerRole() !== "p1" || state.status !== "playing") return;
     let tx = null;
@@ -2297,8 +2622,7 @@
 
     const dx = tx - state.p1.x;
     const dy = ty - state.p1.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist < 110) return;
+    if (Math.hypot(dx, dy) < 115) return;
 
     const ang = Math.atan2(dy, dx);
     const ax = state.p1.x + Math.cos(ang) * 44;
@@ -2326,7 +2650,6 @@
     ctx.fillText(label, state.p1.x + Math.cos(ang) * 60, state.p1.y + Math.sin(ang) * 60 + 3);
   }
 
-  // Kursor aktif melayang di atas karakter pemain (muncul di atas gelap!)
   function drawActiveCursor() {
     if (state.status === "lobby") return;
     const viewer = getViewerRole();
@@ -2336,7 +2659,6 @@
     const mainColor = isP1Me ? "#48d6eb" : "#ff5252";
     const accentColor = isP1Me ? "#e0fcff" : "#ffe3e3";
 
-    // Cincin lembut di bawah kaki karakter aktif
     ctx.save();
     ctx.strokeStyle = isP1Me ? "rgba(72, 214, 235, 0.72)" : "rgba(255, 82, 82, 0.78)";
     ctx.lineWidth = 2.5;
@@ -2344,7 +2666,6 @@
     ctx.ellipse(me.x, me.y + 18, 20 + Math.sin(performance.now() * 0.006) * 2, 8, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Panah segitiga kursor di atas kepala
     const cy = me.y - 38 + bob;
     ctx.fillStyle = mainColor;
     ctx.strokeStyle = "#120a0e";
@@ -2357,11 +2678,9 @@
     ctx.fill();
     ctx.stroke();
 
-    // Highlight kecil di tengah kursor
     ctx.fillStyle = accentColor;
     ctx.fillRect(me.x - 2, cy + 1, 4, 4);
 
-    // Label singkat P1 / P2
     const txt = isP1Me ? "P1" : "P2";
     ctx.font = "bold 11px monospace";
     ctx.textAlign = "center";
@@ -2372,19 +2691,72 @@
     ctx.restore();
   }
 
+  // Minimap eksklusif P1 (bantu navigasi map 42x26 tanpa ngerusak gelapnya P2)
+  function drawMinimapForP1() {
+    if (getViewerRole() !== "p1" || state.status !== "playing" || !grid.length) return;
+    const scale = 3;
+    const mw = COLS * scale; // 126
+    const mh = ROWS * scale; // 78
+    const mx = VIEW_W - mw - 14;
+    const my = 14;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(14, 10, 16, 0.84)";
+    ctx.fillRect(mx - 4, my - 4, mw + 8, mh + 8);
+    ctx.strokeStyle = "#b08938";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(mx - 4, my - 4, mw + 8, mh + 8);
+
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const t = grid[r][c];
+        if (t === "#") {
+          ctx.fillStyle = "#4b3e46";
+          ctx.fillRect(mx + c * scale, my + r * scale, scale, scale);
+        } else if (t === "E") {
+          ctx.fillStyle = state.hasKey ? "#38c172" : "#a82431";
+          ctx.fillRect(mx + c * scale, my + r * scale, scale, scale);
+        }
+      }
+    }
+
+    for (const ch of state.chests) {
+      if (ch.opened) continue;
+      ctx.fillStyle = "#ff4f87";
+      ctx.fillRect(mx + (ch.x / TILE) * scale - 1.5, my + (ch.y / TILE) * scale - 1.5, 3, 3);
+    }
+
+    const keyActive = state.stage < BOSS_STAGE_INDEX || state.bossDefeated;
+    if (keyActive && !state.hasKey && state.keyPos.x >= 0) {
+      ctx.fillStyle = "#ffe066";
+      ctx.fillRect(mx + (state.keyPos.x / TILE) * scale - 2, my + (state.keyPos.y / TILE) * scale - 2, 4, 4);
+    }
+    if (state.boss) {
+      ctx.fillStyle = "#ff2a3c";
+      ctx.fillRect(mx + (state.boss.x / TILE) * scale - 2.5, my + (state.boss.y / TILE) * scale - 2.5, 5, 5);
+    }
+
+    ctx.fillStyle = "#ff6b6b";
+    ctx.fillRect(mx + (state.p2.x / TILE) * scale - 2, my + (state.p2.y / TILE) * scale - 2, 4, 4);
+    ctx.fillStyle = "#48d6eb";
+    ctx.fillRect(mx + (state.p1.x / TILE) * scale - 2, my + (state.p1.y / TILE) * scale - 2, 4, 4);
+
+    ctx.restore();
+  }
+
   function drawBossHudBar() {
     if (!state.boss || state.status !== "playing") return;
     const viewer = getViewerRole();
-    // P2 lihat HP bar Boss kalau Boss lagi disorot P1 atau dekat sekali
     if (viewer === "p2" && !isLitByP1(state.boss.x, state.boss.y) && Math.hypot(state.boss.x - state.p2.x, state.boss.y - state.p2.y) > 95) {
       return;
     }
 
     const bw = 420;
     const bh = 18;
-    const bx = (W - bw) / 2;
+    const bx = (VIEW_W - bw) / 2;
     const by = 18;
     const frac = Math.max(0, state.boss.hp / state.boss.maxHp);
+    const pct = Math.round(frac * 100);
 
     ctx.save();
     ctx.fillStyle = "rgba(18, 10, 14, 0.88)";
@@ -2402,7 +2774,7 @@
     ctx.textAlign = "center";
     ctx.fillStyle = "#f2c14e";
     const statusTxt = state.boss.stun > 0 ? " • [STUN! CRIT 2x!]" : state.boss.phase === 2 ? " • [FASE 2]" : "";
-    ctx.fillText(`RAJA BESI  ${state.boss.hp}/${state.boss.maxHp}${statusTxt}`, W / 2, by + 8);
+    ctx.fillText(`RAJA BESI  ${pct}%${statusTxt}`, VIEW_W / 2, by + 8);
     ctx.restore();
   }
 
@@ -2437,19 +2809,22 @@
       ctx.font = "bold 20px monospace";
       ctx.textAlign = "center";
       ctx.fillStyle = "#160a0c";
-      ctx.fillText(dist >= TETHER_DANGER ? "⚠ KABEL HAMPIR PUTUS! ⚠" : "⚠ JANGAN TERLALU JAUH!", W / 2 + 2, yPos + 2);
+      ctx.fillText(dist >= TETHER_DANGER ? "⚠ KABEL HAMPIR PUTUS! ⚠" : "⚠ JANGAN TERLALU JAUH!", VIEW_W / 2 + 2, yPos + 2);
       ctx.fillStyle = dist >= TETHER_DANGER ? "#ff4d4d" : "#ffd43b";
-      ctx.fillText(dist >= TETHER_DANGER ? "⚠ KABEL HAMPIR PUTUS! ⚠" : "⚠ JANGAN TERLALU JAUH!", W / 2, yPos);
+      ctx.fillText(dist >= TETHER_DANGER ? "⚠ KABEL HAMPIR PUTUS! ⚠" : "⚠ JANGAN TERLALU JAUH!", VIEW_W / 2, yPos);
     }
-    if (state.status === "playing" && state.hasKey && (getViewerRole() === "p1" || isLitByP1(state.exitPos.x, state.exitPos.y + 30))) {
-      ctx.font = "bold 16px monospace";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#82e6ad";
-      ctx.fillText("▼ GERBANG TERBUKA! MASUK BERDUA! ▼", state.exitPos.x, 76);
+    if (state.status === "playing" && state.hasKey) {
+      const exitScreenX = Math.max(170, Math.min(VIEW_W - 170, state.exitPos.x - camX));
+      if (getViewerRole() === "p1" || isLitByP1(state.exitPos.x, state.exitPos.y + 30)) {
+        ctx.font = "bold 16px monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#82e6ad";
+        ctx.fillText("▼ GERBANG TERBUKA! MASUK BERDUA! ▼", exitScreenX, 76);
+      }
     }
     if (state.status === "stageclear") {
       ctx.fillStyle = "rgba(12, 22, 16, 0.72)";
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
       ctx.font = "bold 38px Cinzel, Georgia, serif";
       ctx.textAlign = "center";
       ctx.fillStyle = "#f2c14e";
@@ -2459,7 +2834,7 @@
           : state.stage + 1 < TOTAL_STAGES
           ? "LANTAI DITAKLUKKAN!"
           : "SELAMAT KABUR!";
-      ctx.fillText(nextMsg, W / 2, H / 2);
+      ctx.fillText(nextMsg, VIEW_W / 2, VIEW_H / 2);
     }
   }
 
@@ -2470,10 +2845,17 @@
     }
 
     ctx.fillStyle = "#08060a";
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
     if (grid.length) {
+      const rCamX = Math.round(camX);
+      const rCamY = Math.round(camY);
+
+      ctx.save();
+      ctx.translate(-rCamX, -rCamY);
       drawTileMap();
+      drawChests();
+      drawGroundPotions();
       drawKey();
       drawEnemies();
       drawBoss();
@@ -2482,13 +2864,21 @@
       drawBossProjectiles();
       drawSlashesAndWaves();
       drawParticles();
+      ctx.restore();
+
       drawDarknessAndLighting();
+
+      ctx.save();
+      ctx.translate(-rCamX, -rCamY);
       drawTether();
       drawBossHintsOverDark();
       drawCompassForP1();
       drawActiveCursor();
       drawFloatTexts();
+      ctx.restore();
+
       drawBossHudBar();
+      drawMinimapForP1();
       drawAlerts();
     }
 
@@ -2501,33 +2891,64 @@
     return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
   }
 
-  function renderHearts(hp, maxHp) {
-    return "❤️".repeat(Math.max(0, hp)) + "🖤".repeat(Math.max(0, maxHp - hp));
+  function updateHpBarUI(player, textEl, wrapEl, fillEl, isP1) {
+    const pct = Math.max(0, Math.min(100, Math.round((player.hp / (player.maxHp || MAX_HP)) * 100)));
+    textEl.textContent = `${pct}%`;
+    wrapEl.setAttribute("aria-valuenow", String(pct));
+    fillEl.style.width = `${pct}%`;
+
+    const isDanger = pct <= 30;
+    const isWarn = !isDanger && pct <= 60;
+    textEl.classList.toggle("hp-danger", isDanger);
+    textEl.classList.toggle("hp-warn", isWarn);
+    fillEl.classList.toggle("hp-danger", isDanger);
+    fillEl.classList.toggle("hp-warn", isWarn);
+    fillEl.classList.toggle(isP1 ? "p1-hp-fill" : "p2-hp-fill", !isDanger && !isWarn);
   }
 
   function updateHud() {
     if (state.status === "lobby") return;
-    p1HeartsEl.textContent = renderHearts(state.p1.hp, state.p1.maxHp);
-    p2HeartsEl.textContent = renderHearts(state.p2.hp, state.p2.maxHp);
-    const cdFrac = Math.max(0, Math.min(1, state.p1.pulseCd / STUN_COOLDOWN));
-    pulseBar.style.width = `${(1 - cdFrac) * 100}%`;
+
+    updateHpBarUI(state.p1, p1HpText, p1HpWrap, p1HpBar, true);
+    updateHpBarUI(state.p2, p2HpText, p2HpWrap, p2HpBar, false);
+
+    p1PotionText.textContent = `🧪 ${state.p1.potions}`;
+    p1PotionText.classList.toggle("has-potion", state.p1.potions > 0);
+    p2PotionText.textContent = `🧪 ${state.p2.potions}`;
+    p2PotionText.classList.toggle("has-potion", state.p2.potions > 0);
+
+    let touchPotCount = 0;
+    if (role === "client") touchPotCount = state.p2.potions;
+    else if (role === "host") touchPotCount = state.p1.potions;
+    else if (localDualPad) touchPotCount = state.p1.potions + state.p2.potions;
+    else touchPotCount = localActiveHero === "p2" ? state.p2.potions : state.p1.potions;
+    touchPotionCount.textContent = String(touchPotCount);
+    btnPotion.classList.toggle("is-empty", touchPotCount <= 0);
+
+    const stunFrac = Math.max(0, Math.min(1, state.p1.pulseCd / STUN_COOLDOWN));
+    const slashFrac = Math.max(0, Math.min(1, state.p2.atkCd / SWORD_CD));
+    pulseBar.style.width = `${(1 - stunFrac) * 100}%`;
 
     if (role === "client" || (role === "local" && localDualPad)) {
-      actPrimaryCd.style.height = `${Math.max(0, Math.min(1, state.p2.atkCd / 0.34)) * 100}%`;
+      actPrimaryCd.style.height = `${slashFrac * 100}%`;
     } else {
-      actPrimaryCd.style.height = `${cdFrac * 100}%`;
+      actPrimaryCd.style.height = `${stunFrac * 100}%`;
     }
+    actSecondaryCd.style.height = `${slashFrac * 100}%`;
 
     killText.textContent = `MONSTER KALAH: ${state.kills}`;
     stageText.textContent = `LANTAI ${STAGE_NAMES[state.stage] || ""}`;
     timerText.textContent = formatTime(state.time);
+
+    const openedChests = state.chests.filter((c) => c.opened).length;
+    chestStatus.textContent = `📦 PETI ${openedChests}/${state.chests.length}`;
 
     if (state.hasKey) {
       keyStatus.textContent = "🔑 GERBANG BUKA";
       keyStatus.className = "badge badge-ready";
     } else if (state.stage === BOSS_STAGE_INDEX && !state.bossDefeated) {
       keyStatus.textContent = "👑 KALAHKAN BOSS";
-      keyStatus.className = "badge badge-locked";
+      keyStatus.className = "badge badge-boss";
     } else {
       keyStatus.textContent = "🔑 CARI KUNCI";
       keyStatus.className = "badge badge-locked";
@@ -2554,8 +2975,8 @@
       }
       endStats.innerHTML =
         `Lantai: <strong>${STAGE_NAMES[state.stage]}</strong><br>` +
-        `Waktu: <strong>${formatTime(state.time)}</strong> • Monster Kalah: <strong>${state.kills}</strong>`;
-      btnRestart.textContent = role === "client" ? "MINTA ULANG" : "ULANGI";
+        `Waktu: <strong>${formatTime(state.time)}</strong> • Monster Kalah: <strong>${state.kills}</strong> • Peti Dibuka: <strong>${state.totalChestsOpened}</strong>`;
+      btnRestart.textContent = role === "client" ? "MINTA ULANG" : "ULANGI (PETA BARU)";
       waitHostMsg.classList.add("hidden");
     } else if (state.status === "playing" && lastEndShown !== "") {
       lastEndShown = "";
@@ -2589,6 +3010,7 @@
       mapVersion: state.mapVersion,
       time: rnd(state.time),
       kills: state.kills,
+      totalChestsOpened: state.totalChestsOpened,
       failReason: state.failReason,
       hasKey: state.hasKey,
       bossDefeated: state.bossDefeated,
@@ -2603,6 +3025,7 @@
         angle: rnd(state.p1.angle),
         hp: state.p1.hp,
         maxHp: state.p1.maxHp,
+        potions: state.p1.potions,
         inv: rnd(state.p1.inv),
         pulseTimer: rnd(state.p1.pulseTimer),
         pulseCd: rnd(state.p1.pulseCd),
@@ -2615,11 +3038,14 @@
         angle: rnd(state.p2.angle),
         hp: state.p2.hp,
         maxHp: state.p2.maxHp,
+        potions: state.p2.potions,
         inv: rnd(state.p2.inv),
         atkCd: rnd(state.p2.atkCd),
         walkAnim: rnd(state.p2.walkAnim),
         moving: state.p2.moving,
       },
+      chests: state.chests.map((c) => ({ x: rnd(c.x), y: rnd(c.y), opened: !!c.opened })),
+      groundPotions: state.groundPotions.map((gp) => ({ x: rnd(gp.x), y: rnd(gp.y), age: rnd(gp.age) })),
       enemies: state.enemies.map((e) => ({
         x: rnd(e.x),
         y: rnd(e.y),
@@ -2650,8 +3076,14 @@
         r: pr.r,
       })),
       slashes: state.slashes.map((s) => ({ x: rnd(s.x), y: rnd(s.y), angle: rnd(s.angle), life: rnd(s.life) })),
-      stunWaves: state.stunWaves.map((w) => ({ x: rnd(w.x), y: rnd(w.y), life: rnd(w.life), maxLife: w.maxLife })),
-      particles: state.particles.slice(-40).map((p) => ({
+      stunWaves: state.stunWaves.map((w) => ({
+        x: rnd(w.x),
+        y: rnd(w.y),
+        angle: rnd(w.angle),
+        life: rnd(w.life),
+        maxLife: w.maxLife,
+      })),
+      particles: state.particles.slice(-45).map((p) => ({
         x: rnd(p.x),
         y: rnd(p.y),
         life: rnd(p.life),
@@ -2681,6 +3113,7 @@
       conn.send({ type: "input", ...clientInput });
     } catch (_) {}
     clientInput.attack = false;
+    clientInput.usePotion = false;
   }
 
   function destroyPeer() {
@@ -2717,6 +3150,7 @@
     role = "local";
     localViewRole = "p1";
     localActiveHero = "p1";
+    localDualPad = false;
     state.status = "lobby";
     lastEndShown = "";
     document.body.classList.remove("playing");
@@ -2726,6 +3160,7 @@
     rotateHint.classList.add("hidden");
     endOverlay.classList.add("hidden");
     waitBox.classList.add("hidden");
+    btnViewToggle.classList.add("hidden");
     lobbyOverlay.classList.remove("hidden");
     lobbyStatus.textContent = msg;
   }
@@ -2766,8 +3201,8 @@
           remoteP2Input.right = !!data.right;
           remoteP2Input.mx = typeof data.mx === "number" ? data.mx : 0;
           remoteP2Input.my = typeof data.my === "number" ? data.my : 0;
-          remoteP2Input.aimAngle = typeof data.aimAngle === "number" ? data.aimAngle : null;
           if (data.attack) remoteP2Input.attack = true;
+          if (data.usePotion) remoteP2Input.usePotion = true;
         } else if (data.type === "req_map") {
           sendMapToClient();
         } else if (data.type === "restart_req" && (state.status === "gameover" || state.status === "victory")) {
@@ -2828,6 +3263,7 @@
         state.mapVersion = data.mapVersion;
         state.time = data.time;
         state.kills = data.kills;
+        state.totalChestsOpened = data.totalChestsOpened || 0;
         state.failReason = data.failReason;
         state.hasKey = data.hasKey;
         state.bossDefeated = !!data.bossDefeated;
@@ -2838,16 +3274,19 @@
         state.exitPos = data.exitPos;
         state.p1 = data.p1;
         state.p2 = data.p2;
-        state.enemies = data.enemies;
+        state.chests = data.chests || [];
+        state.groundPotions = data.groundPotions || [];
+        state.enemies = data.enemies || [];
         state.boss = data.boss || null;
         state.bossProjectiles = data.bossProjectiles || [];
-        state.slashes = data.slashes;
+        state.slashes = data.slashes || [];
         state.stunWaves = data.stunWaves || [];
-        state.particles = data.particles;
+        state.particles = data.particles || [];
         state.floatTexts = data.floatTexts || [];
         if (Array.isArray(data.sfx)) {
           for (const s of data.sfx) playSfx(s);
         }
+        if (needCamSnap && grid.length) updateCamera(0, true);
       });
       conn.on("close", () => returnToLobby("Host keluar / koneksi terputus."));
     });
@@ -2910,7 +3349,7 @@
   }
 
   bindJoystick(movePad, moveKnob, moveJoy);
-  bindJoystick(aimPad, aimKnob, aimJoy);
+  bindJoystick(p2MovePad, p2MoveKnob, p2MoveJoy);
 
   btnActPrimary.addEventListener("pointerdown", (e) => {
     e.preventDefault();
@@ -2940,22 +3379,54 @@
     triggerP1Pulse();
   });
 
+  btnPotion.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    unlockAudio();
+    if (state.status !== "playing") return;
+    if (role === "client") {
+      clientInput.usePotion = true;
+      sendClientInput();
+    } else if (role === "host") {
+      usePotion(state.p1);
+    } else if (localDualPad) {
+      const can1 = state.p1.potions > 0 && state.p1.hp < state.p1.maxHp;
+      const can2 = state.p2.potions > 0 && state.p2.hp < state.p2.maxHp;
+      if (can1 && can2) {
+        if (state.p1.hp <= state.p2.hp) usePotion(state.p1);
+        else usePotion(state.p2);
+      } else if (can1) usePotion(state.p1);
+      else if (can2) usePotion(state.p2);
+      else usePotion(state.p1.potions > 0 ? state.p1 : state.p2);
+    } else {
+      if (localActiveHero === "p2") usePotion(state.p2);
+      else usePotion(state.p1);
+    }
+  });
+
+  function toggleLocalViewRole() {
+    if (role !== "local") return;
+    if (localDualPad) localDualPad = false;
+    localViewRole = localViewRole === "p1" ? "p2" : "p1";
+    localActiveHero = localViewRole;
+    syncViewButtons();
+    syncTouchUI();
+  }
+
   btnSwitchRole.addEventListener("pointerdown", (e) => {
     e.preventDefault();
-    localActiveHero = localActiveHero === "p1" ? "p2" : "p1";
-    localViewRole = localActiveHero;
-    p1Tag.classList.toggle("hidden", localViewRole !== "p1");
-    p2Tag.classList.toggle("hidden", localViewRole !== "p2");
-    syncTouchUI();
+    toggleLocalViewRole();
   });
+
+  btnViewToggle.addEventListener("click", toggleLocalViewRole);
 
   btnDualToggle.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     localDualPad = !localDualPad;
+    syncViewButtons();
     syncTouchUI();
   });
 
-  // ===================== EVENT KEYBOARD, MOUSE & UI =====================
+  // ===================== EVENT KEYBOARD & UI =====================
   window.addEventListener("keydown", (e) => {
     if (document.activeElement && document.activeElement.tagName === "INPUT") return;
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab"].includes(e.code)) {
@@ -2967,45 +3438,27 @@
     if (state.status !== "playing") return;
 
     if (role === "local") {
-      // Tekan TAB buat tes kursor & perspektif gelap/terang P1 <-> P2 di laptop!
-      if (e.code === "Tab") {
-        localViewRole = localViewRole === "p1" ? "p2" : "p1";
-        localActiveHero = localViewRole;
-        p1Tag.classList.toggle("hidden", localViewRole !== "p1");
-        p2Tag.classList.toggle("hidden", localViewRole !== "p2");
-        syncTouchUI();
-      }
+      if (e.code === "Tab") toggleLocalViewRole();
       if (e.code === "Space") triggerP1Pulse();
       if (e.code === "Enter" || e.code === "ShiftRight" || e.code === "KeyL") triggerP2Attack();
+      if (e.code === "KeyE") usePotion(state.p1);
+      if (e.code === "KeyH") usePotion(state.p2);
     } else if (role === "host") {
       if (e.code === "Space") triggerP1Pulse();
+      if (e.code === "KeyE" || e.code === "KeyH" || e.code === "KeyQ") usePotion(state.p1);
     } else if (role === "client") {
       if (e.code === "Space" || e.code === "Enter" || e.code === "ShiftRight") {
         clientInput.attack = true;
+        sendClientInput();
+      }
+      if (e.code === "KeyE" || e.code === "KeyH" || e.code === "KeyQ") {
+        clientInput.usePotion = true;
         sendClientInput();
       }
     }
   });
 
   window.addEventListener("keyup", (e) => keys.delete(e.code));
-
-  canvas.addEventListener("pointermove", (e) => {
-    if (e.pointerType !== "mouse") return;
-    const rect = canvas.getBoundingClientRect();
-    mouse.x = ((e.clientX - rect.left) * canvas.width) / rect.width;
-    mouse.y = ((e.clientY - rect.top) * canvas.height) / rect.height;
-    mouse.active = true;
-  });
-
-  canvas.addEventListener("pointerdown", (e) => {
-    if (e.pointerType !== "mouse" || e.button !== 0 || state.status !== "playing") return;
-    unlockAudio();
-    if (role === "local" || role === "host") triggerP1Pulse();
-    else if (role === "client") {
-      clientInput.attack = true;
-      sendClientInput();
-    }
-  });
 
   btnLocal.addEventListener("click", () => {
     role = "local";
@@ -3087,6 +3540,7 @@
 
     if (role === "local" || role === "host") {
       updateSimulation(dt);
+      if (state.status !== "lobby") updateCamera(dt);
       if (role === "host") {
         netTick++;
         if (netTick % 2 === 0) sendSnapshot();
@@ -3099,17 +3553,9 @@
       clientInput.mx = moveJoy.x;
       clientInput.my = moveJoy.y;
 
-      const mv = combineInput(clientInput.up, clientInput.down, clientInput.left, clientInput.right, moveJoy.x, moveJoy.y);
-      if (aimJoy.active) {
-        clientInput.aimAngle = Math.atan2(aimJoy.y, aimJoy.x);
-      } else if (mouse.active && !showTouchControls) {
-        clientInput.aimAngle = Math.atan2(mouse.y - state.p2.y, mouse.x - state.p2.x);
-      } else if (mv.moving) {
-        clientInput.aimAngle = Math.atan2(mv.y, mv.x);
-      }
-
       netTick++;
-      if (netTick % 2 === 0 || clientInput.attack) sendClientInput();
+      if (netTick % 2 === 0 || clientInput.attack || clientInput.usePotion) sendClientInput();
+      if (grid.length) updateCamera(dt);
     }
 
     render();
