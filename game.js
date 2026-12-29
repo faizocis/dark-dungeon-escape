@@ -3116,56 +3116,62 @@
     clientInput.usePotion = false;
   }
 
+  let connectTimer = null;
+
+  function clearConnectTimer() {
+    if (connectTimer) {
+      clearTimeout(connectTimer);
+      connectTimer = null;
+    }
+  }
+
   function destroyPeer() {
+    clearConnectTimer();
     if (conn) {
-      try { conn.close(); } catch (_) {}
-      conn = null;
+      const oldConn = conn;
+      conn = null; // kosongin dulu biar close event lama gak ngebunuh koneksi baru
+      try { oldConn.close(); } catch (_) {}
     }
     if (peer) {
-      try { peer.destroy(); } catch (_) {}
+      const oldPeer = peer;
       peer = null;
+      try { oldPeer.destroy(); } catch (_) {}
     }
   }
 
   function makePeerConfig() {
     return {
+      debug: 2, // biar PeerJS ikut teriak di Console
       config: {
         iceServers: [
           { urls: "stun:stun.l.google.com:19302" },
           { urls: "stun:stun1.l.google.com:19302" },
+          // Kalau beda jaringan/data seluler tetep stuck di ICE checking/failed,
+          // tambahin konfigurasi TURN server di sini biar relay tetap tembus.
         ],
       },
     };
   }
 
-  function makeRoomCode() {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    let code = "";
-    for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
-    return `DUNG-${code}`;
+  function watchIce(c, tag) {
+    const attach = () => {
+      const pc = c.peerConnection;
+      if (!pc) return;
+      pc.addEventListener("iceconnectionstatechange", () => {
+        console.log(`[${tag}] ICE:`, pc.iceConnectionState);
+        if (conn === c && pc.iceConnectionState === "failed") {
+          clearConnectTimer();
+          lobbyStatus.textContent = "Koneksi P2P gagal (NAT/firewall). Coba ganti jaringan atau pakai TURN.";
+          waitBox.classList.add("hidden");
+        }
+      });
+    };
+    attach();
+    setTimeout(attach, 300);
   }
 
-  function returnToLobby(msg = "") {
-    destroyPeer();
-    role = "local";
-    localViewRole = "p1";
-    localActiveHero = "p1";
-    localDualPad = false;
-    state.status = "lobby";
-    lastEndShown = "";
-    document.body.classList.remove("playing");
-    hud.classList.add("hidden");
-    footerBar.classList.add("hidden");
-    touchLayer.classList.add("hidden");
-    rotateHint.classList.add("hidden");
-    endOverlay.classList.add("hidden");
-    waitBox.classList.add("hidden");
-    btnViewToggle.classList.add("hidden");
-    lobbyOverlay.classList.remove("hidden");
-    lobbyStatus.textContent = msg;
-  }
-
-  function setupHostRoom() {
+  function setupHostRoom(retry = 0) {
+    const attempt = typeof retry === "number" ? retry : 0; // aman kalau dipanggil langsung dari addEventListener
     unlockAudio();
     if (typeof Peer === "undefined") {
       lobbyStatus.textContent = "PeerJS gagal dimuat. Cek koneksi internet!";
@@ -3174,26 +3180,50 @@
     destroyPeer();
     lobbyStatus.textContent = "Membuat ruang...";
     const code = makeRoomCode();
-    peer = new Peer(code, makePeerConfig());
+    const thisPeer = new Peer(code, makePeerConfig());
+    peer = thisPeer;
 
-    peer.on("open", (id) => {
+    thisPeer.on("open", (id) => {
+      if (peer !== thisPeer) return;
+      console.log("[HOST] Room siap:", id);
       roomCodeText.textContent = id;
       lobbyStatus.textContent = "";
       waitBox.classList.remove("hidden");
     });
 
-    peer.on("connection", (c) => {
-      if (conn && conn.open) {
-        c.close();
+    thisPeer.on("disconnected", () => {
+      if (peer !== thisPeer || thisPeer.destroyed) return;
+      console.warn("[HOST] Signaling putus, nyoba reconnect...");
+      try { thisPeer.reconnect(); } catch (_) {}
+    });
+
+    thisPeer.on("connection", (c) => {
+      if (peer !== thisPeer) {
+        try { c.close(); } catch (_) {}
         return;
       }
+      if (conn && conn.open) {
+        try { c.close(); } catch (_) {}
+        return;
+      }
+      if (conn && conn !== c) {
+        const oldConn = conn;
+        conn = null;
+        try { oldConn.close(); } catch (_) {}
+      }
       conn = c;
-      conn.on("open", () => {
+      console.log("[HOST] P2 masuk:", c.peer);
+      watchIce(c, "HOST");
+
+      c.on("open", () => {
+        if (conn !== c) return;
+        console.log("[HOST] Koneksi P2P kebuka!");
         role = "host";
         startGameSession();
       });
-      conn.on("data", (data) => {
-        if (!data) return;
+
+      c.on("data", (data) => {
+        if (conn !== c || !data) return;
         if (data.type === "input") {
           remoteP2Input.up = !!data.up;
           remoteP2Input.down = !!data.down;
@@ -3209,16 +3239,31 @@
           loadStage(0, true);
         }
       });
-      conn.on("close", () => returnToLobby("Teman keluar / koneksi terputus."));
+
+      c.on("error", (err) => {
+        console.error("[HOST] Conn error:", err);
+      });
+
+      c.on("close", () => {
+        if (conn !== c) return;
+        returnToLobby("Teman keluar / koneksi terputus.");
+      });
     });
 
-    peer.on("error", (err) => {
+    thisPeer.on("error", (err) => {
+      if (peer !== thisPeer) return;
+      console.error("[HOST] Peer error:", err.type, err);
       if (err.type === "unavailable-id") {
-        setupHostRoom();
-      } else {
-        waitBox.classList.add("hidden");
-        lobbyStatus.textContent = `Error PeerJS: ${err.type || err.message}`;
+        if (attempt < 5) {
+          setupHostRoom(attempt + 1);
+        } else {
+          waitBox.classList.add("hidden");
+          lobbyStatus.textContent = "Gagal bikin kode room unik, coba klik lagi.";
+        }
+        return;
       }
+      waitBox.classList.add("hidden");
+      lobbyStatus.textContent = `Error PeerJS: ${err.type || err.message}`;
     });
   }
 
@@ -3228,24 +3273,47 @@
       lobbyStatus.textContent = "PeerJS gagal dimuat. Cek koneksi internet!";
       return;
     }
-    const code = roomInput.value.trim().toUpperCase();
+    let code = roomInput.value.trim().toUpperCase();
     if (!code) {
       lobbyStatus.textContent = "Masukkan kode room dulu!";
       return;
     }
+    if (/^[A-Z0-9]{4}$/.test(code)) {
+      code = `DUNG-${code}`;
+      roomInput.value = code;
+    }
     destroyPeer();
     lobbyStatus.textContent = `Menyambung ke ${code}...`;
-    peer = new Peer(makePeerConfig());
+    const thisPeer = new Peer(makePeerConfig());
+    peer = thisPeer;
 
-    peer.on("open", () => {
-      conn = peer.connect(code, { reliable: true });
-      conn.on("open", () => {
+    thisPeer.on("open", (myId) => {
+      if (peer !== thisPeer) return;
+      console.log("[CLIENT] Peer siap:", myId, "-> connect ke", code);
+      const c = thisPeer.connect(code, { reliable: true });
+      conn = c;
+      watchIce(c, "CLIENT");
+
+      clearConnectTimer();
+      connectTimer = setTimeout(() => {
+        if (conn === c && !c.open) {
+          console.error("[CLIENT] Timeout connect ke", code);
+          destroyPeer();
+          lobbyStatus.textContent = "Timeout: gagal nyambung. Kemungkinan kode salah atau NAT/firewall ngeblok (butuh TURN).";
+        }
+      }, 12000);
+
+      c.on("open", () => {
+        if (conn !== c) return;
+        clearConnectTimer();
+        console.log("[CLIENT] Koneksi P2P kebuka!");
         role = "client";
         lobbyStatus.textContent = "";
         startGameSession();
       });
-      conn.on("data", (data) => {
-        if (!data) return;
+
+      c.on("data", (data) => {
+        if (conn !== c || !data) return;
         if (data.type === "map" && Array.isArray(data.mapLines)) {
           buildMapFromLines(data.mapLines, data.stage, data.mapVersion);
           return;
@@ -3255,7 +3323,7 @@
           const now = performance.now();
           if (now - lastMapReqTime > 300) {
             lastMapReqTime = now;
-            try { conn.send({ type: "req_map" }); } catch (_) {}
+            try { c.send({ type: "req_map" }); } catch (_) {}
           }
         }
         state.status = data.status;
@@ -3288,11 +3356,26 @@
         }
         if (needCamSnap && grid.length) updateCamera(0, true);
       });
-      conn.on("close", () => returnToLobby("Host keluar / koneksi terputus."));
+
+      c.on("error", (err) => {
+        if (conn !== c) return;
+        clearConnectTimer();
+        console.error("[CLIENT] Conn error:", err);
+        lobbyStatus.textContent = `Conn error: ${err.type || err.message}`;
+      });
+
+      c.on("close", () => {
+        if (conn !== c) return;
+        clearConnectTimer();
+        returnToLobby("Host keluar / koneksi terputus.");
+      });
     });
 
-    peer.on("error", (err) => {
-      lobbyStatus.textContent = `Gagal gabung: ${err.type === "peer-unavailable" ? "Room tidak ditemukan!" : err.type}`;
+    thisPeer.on("error", (err) => {
+      if (peer !== thisPeer) return;
+      clearConnectTimer();
+      console.error("[CLIENT] Peer error:", err.type, err);
+      lobbyStatus.textContent = `Gagal gabung: ${err.type === "peer-unavailable" ? "Room tidak ditemukan!" : err.type || err.message}`;
     });
   }
 
